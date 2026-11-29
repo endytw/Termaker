@@ -8,25 +8,38 @@
     Main Termaker's logic file.
 */
 
-
 #include "termaker.h"
 #include <stdio.h>
 #include <stdarg.h>
 #include <stdlib.h>
 
-#if defined(__linux__) || defined(__unix__) || defined(__unix) || defined(unix)
-    #include <unistd.h>
-    #include <sys/ioctl.h>
+#if defined(_WIN32) || defined(_WIN64)
+	#include <windows.h>
 
-    struct winsize window;
-#elif defined(_WIN32) || defined(_WIN64)
-    #include <windows.h>
-
-    static HANDLE handle;
+    static HANDLE hOut;
+    static HANDLE hIn;
     static WORD word;
+	static DWORD oldMode, numRead;
 	
 	static CONSOLE_SCREEN_BUFFER_INFO scr_buffer;
+	static INPUT_RECORD input[128];
+#else
+    #include <unistd.h>
+    #include <sys/ioctl.h>
+	#include <termios.h>
+	#include <fcntl.h>
+	#include <errno.h>
+
+    struct winsize window;
+	
+	static struct termios old_termios;
+	static int old_fcntl_flags;
 #endif
+
+int rows = 0;
+int cols = 0;
+
+position pos = {0, 0};
 
 /*  Initilization and end of program.
 
@@ -40,54 +53,61 @@
         * Clears screen
 */
 
-int rows = 0;
-int cols = 0;
-
-/*		========== WARNING ==========
-
-		Structure "pos" doesn't update if you use (v)(s/n/sn)printf().
-		It updates only through move() function.
-
-*/
-
-position pos = {0, 0};
-
 int init(void) {
-    printf("\033[2J\033[H");
-    fflush(stdout);
-    #if defined(__linux__) || defined(__unix__) || defined(__unix) || defined(unix)
+    #if defined(_WIN32) || defined(_WIN64)
+        hOut = GetStdHandle(STD_OUTPUT_HANDLE);
+        hIn  = GetStdHandle(STD_INPUT_HANDLE);
+    
+        CONSOLE_SCREEN_BUFFER_INFO i;
+        GetConsoleScreenBufferInfo(hOut, &i);
+        word = i.wAttributes;
+        GetConsoleScreenBufferInfo(hOut, &scr_buffer);
+        rows = scr_buffer.srWindow.Bottom - scr_buffer.srWindow.Top + 1;
+        cols = scr_buffer.srWindow.Right - scr_buffer.srWindow.Left + 1;
+    
+        if (!GetConsoleMode(hIn, &oldMode)) return -1; // Error while Getting console mode
+    
+        DWORD newMode = (ENABLE_VIRTUAL_TERMINAL_INPUT | ENABLE_EXTENDED_FLAGS) & ~(ENABLE_ECHO_INPUT | ENABLE_LINE_INPUT | ENABLE_PROCESSED_INPUT);
+        if (!SetConsoleMode(hIn, newMode)) return -2; // Error while Setting console mode
+    #else
+        printf("\033[2J\033[H");
+        fflush(stdout);
+		
+		if (tcgetattr(STDIN_FILENO, &old_termios) != 0) return -1; // Error while Getting console mode
+    
+		struct termios new_termios = old_termios;
+		new_termios.c_lflag &= ~(ICANON | ECHO);
+    
+		if (tcsetattr(STDIN_FILENO, TCSANOW, &new_termios) != 0) return -2; // Error while Setting console mode
+    
+		old_fcntl_flags = fcntl(STDIN_FILENO, F_GETFL, 0);
+		fcntl(STDIN_FILENO, F_SETFL, old_fcntl_flags | O_NONBLOCK);
+        
         ioctl(STDOUT_FILENO, TIOCGWINSZ, &window);
         rows = window.ws_row;
         cols = window.ws_col;
-    #elif defined(_WIN32) || defined(_WIN64)
-
-        handle = GetStdHandle(STD_OUTPUT_HANDLE);
-        CONSOLE_SCREEN_BUFFER_INFO i;
-        GetConsoleScreenBufferInfo(handle, &i);
-        word = i.wAttributes;
-    
-        GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE), &scr_buffer);
-    
-        rows = scr_buffer.srWindow.Bottom - scr_buffer.srWindow.Top + 1;
-        cols = scr_buffer.srWindow.Right - scr_buffer.srWindow.Left + 1;
     #endif
 
+	fflush(stdout);
     return 0;
 }
 
 int end(void) {
-	#if defined(_WIN32)
-		COORD start_point = {0, 0};
-		SetConsoleCursorPosition(handle, start_point);
-		DWORD written;
-		FillConsoleOutputCharacter(handle, ' ', rows * cols, start_point, &written);
-		FillConsoleOutputAttribute(handle, word, rows * cols, start_point, &written);
-		
-		WORD attribute = (WORD)((0x0 << 4) | (0x0F & 0x0F));
-		SetConsoleTextAttribute(handle, attribute);
-	#else
-		printf("\033[2J\033[H\033[0m");
-	#endif
+    #if defined(_WIN32) || defined(_WIN64)
+        COORD start_point = {0, 0};
+        SetConsoleCursorPosition(hOut, start_point);
+        DWORD written;
+        FillConsoleOutputCharacterA(hOut, ' ', rows * cols, start_point, &written);
+        FillConsoleOutputAttribute(hOut, word, rows * cols, start_point, &written);
+        
+        SetConsoleTextAttribute(hOut, FOREGROUND_RED | FOREGROUND_GREEN | FOREGROUND_BLUE);
+        SetConsoleMode(hIn, oldMode);
+    #else
+        printf("\033[2J\033[H\033[0m");
+	
+		tcsetattr(STDIN_FILENO, TCSANOW, &old_termios);
+		fcntl(STDIN_FILENO, F_SETFL, old_fcntl_flags);
+    #endif
     fflush(stdout);
     return 0;
 }
@@ -101,67 +121,106 @@ int end(void) {
 */
 
 void reload_frame(void) {
-    #if defined(__linux__) || defined(__unix__) || defined(__unix) || defined(unix)
+    #if defined(_WIN32) || defined(_WIN64)
+        GetConsoleScreenBufferInfo(hOut, &scr_buffer);
+        rows = scr_buffer.srWindow.Bottom - scr_buffer.srWindow.Top + 1;
+        cols = scr_buffer.srWindow.Right - scr_buffer.srWindow.Left + 1;
+    #else
         ioctl(STDOUT_FILENO, TIOCGWINSZ, &window);
         rows = window.ws_row;
         cols = window.ws_col;
-    #elif defined(_WIN32) || defined(_WIN64)
-        GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE), &scr_buffer);
-    
-        rows = scr_buffer.srWindow.Bottom - scr_buffer.srWindow.Top + 1;
-        cols = scr_buffer.srWindow.Right - scr_buffer.srWindow.Left + 1;
     #endif
-    return;
 }
 
 void set_color(int color_number, int bg_color_number) {
-	#if defined(_WIN32) || defined(_WIN64)
-		WORD attribute = (WORD)((bg_color_number << 4) | (color_number & 0x0F));
-		SetConsoleTextAttribute(handle, attribute);
-	#else
-		printf("\033[0m");
-		fflush(stdout);
-		switch (color_number) {
-			case 0: printf("\033[31m");       break;
-			case 1: printf("\033[38;5;214m"); break;
-			case 2: printf("\033[33m");       break;
-			case 3: printf("\033[32m");       break;
-			case 4: printf("\033[36m");       break;
-			case 5: printf("\033[34m");       break;
-			case 6: printf("\033[35m");       break;
-			case 7: printf("\033[30m");       break;
-			case 8: printf("\033[37m");       break;
-		}
-		
-		switch (bg_color_number) {
-			case 0: printf("\033[41m");       break;
-			case 1: printf("\033[48;5;214m");      break;
-			case 2: printf("\033[43m");       break;
-			case 3: printf("\033[42m");       break;
-			case 4: printf("\033[46m");       break;
-			case 5: printf("\033[44m");       break;
-			case 6: printf("\033[45m");       break;
-			case 7: printf("\033[40m");       break;
-			case 8: printf("\033[47m");       break;
-		}
-	#endif
-	fflush(stdout);
+    #if defined(_WIN32) || defined(_WIN64)
+        WORD attribute = (WORD)((bg_color_number << 4) | (color_number & 0x0F));
+        SetConsoleTextAttribute(hOut, attribute);
+    #else
+        switch (color_number) {
+            case 0: printf("\033[31m");       break;
+            case 1: printf("\033[38;5;214m"); break;
+            case 2: printf("\033[33m");       break;
+            case 3: printf("\033[32m");       break;
+            case 4: printf("\033[36m");       break;
+            case 5: printf("\033[34m");       break;
+            case 6: printf("\033[35m");       break;
+            case 7: printf("\033[30m");       break;
+            case 8: printf("\033[37m");       break;
+        }
+        
+        switch (bg_color_number) {
+            case 0: printf("\033[41m");       break;
+            case 1: printf("\033[48;5;214m"); break;
+            case 2: printf("\033[43m");       break;
+            case 3: printf("\033[42m");       break;
+            case 4: printf("\033[46m");       break;
+            case 5: printf("\033[44m");       break;
+            case 6: printf("\033[45m");       break;
+            case 7: printf("\033[40m");       break;
+            case 8: printf("\033[47m");       break;
+        }
+    #endif
+    fflush(stdout);
 }
 
+/*		========== WARNING ==========
+
+		Structure "pos" doesn't update if you use (v)(s/n/sn)printf().
+		It updates only through move() function.
+
+*/
+
 void move(int height, int width) {
-	#if defined(_WIN32) || defined(_WIN64)
-	COORD coordinates = {width, height};
-	SetConsoleCursorPosition(handle, coordinates);
-	#else
-    printf("\033[%d;%dH", height+1, width+1);
-	#endif
+    #if defined(_WIN32) || defined(_WIN64)
+        COORD coordinates = {(SHORT)width, (SHORT)height};
+        SetConsoleCursorPosition(hOut, coordinates);
+    #else
+        printf("\033[%d;%dH", height+1, width+1);
+    #endif
     fflush(stdout);
     pos.x = width;
     pos.y = height;
-    return;
 }
 
+int getkey(void) {
+    #if defined(_WIN32) || defined(_WIN64)
+        DWORD localNumRead = 0;
+        if (!ReadConsoleInputW(hIn, input, 128, &localNumRead)) return -1;
 
+        for (DWORD i = 0; i < localNumRead; i++) {
+            if (input[i].EventType == KEY_EVENT && input[i].Event.KeyEvent.bKeyDown) {
+                WORD vkey = input[i].Event.KeyEvent.wVirtualKeyCode;
+                WCHAR ch = input[i].Event.KeyEvent.uChar.UnicodeChar;
+
+                if (vkey == VK_SHIFT || vkey == VK_CONTROL || vkey == VK_MENU) continue;
+                if (vkey == 0 && ch == 0) continue;
+
+                if (vkey != 0) return (int)vkey;
+
+                return (int)ch;
+            }
+        }
+        return -1;
+    #else
+		unsigned char buf[4];
+        int numRead = read(STDIN_FILENO, buf, 4);
+        
+        if (numRead > 0) {
+            return buf[0];
+        } 
+        
+        if (numRead == -1) {
+            if (errno == EAGAIN || errno == EWOULDBLOCK) {
+                return -1;
+            } else {
+                perror("getkey()"); 
+                return -1;
+            }
+        }
+        return -1;
+    #endif
+}
 
 /*	Abstraction API
 	

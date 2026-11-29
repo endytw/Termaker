@@ -12,22 +12,8 @@
     #define TERMAKER_H
 
     // COLORS AND OTHER TEXT ATTRIBUTES
-    #if !defined(_WIN32) && !defined(_WIN64)
-    typedef enum {
-        red = 0,
-        orange = 1, 
-        yellow = 2, 
-        green = 3, 
-        cyan = 4,
-        blue = 5, 
-        purple = 6, 
-        black = 7,
-        white = 8, 
-        reset = 9
-    } color;
-	
-    #else
-    typedef enum {
+    #if defined(_WIN32) || defined(_WIN64)
+	typedef enum {
         red = 4,
         orange = 6,
         yellow = 14,
@@ -38,6 +24,20 @@
         black = 0,
         white = 15,
 		reset = 16
+    } color;
+	
+    #else
+	typedef enum {
+        red = 0,
+        orange = 1, 
+        yellow = 2, 
+        green = 3, 
+        cyan = 4,
+        blue = 5, 
+        purple = 6, 
+        black = 7,
+        white = 8, 
+        reset = 9
     } color;
     #endif
 
@@ -57,6 +57,7 @@
     void move(int, int);
     void set_color(int, int);
     void reload_frame(void);
+	int getkey(void);
 	
 	/*	Abstraction API
 	
