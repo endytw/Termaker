@@ -10,6 +10,8 @@
 
 #ifndef TERMAKER_H
     #define TERMAKER_H
+	
+	#define MAX_SPRITE_HEIGHT 16
 
     // COLORS AND OTHER TEXT ATTRIBUTES
     #if defined(_WIN32) || defined(_WIN64)
@@ -69,17 +71,19 @@
 	
 	//	Objects
 	typedef struct {
-		position obj_pos;
-		char *sprite;
+		position obj_pos; // POSITION OF TOP-LEFT CELL
+		position obj_size;
+		
+		char *sprite[MAX_SPRITE_HEIGHT];
 		
 		// Metadata
 		signed char is_visible;
 	} object;
 	
-	int object_init(object obj);
-	void object_draw(object obj);
-	void object_move(object obj, position obj_pos);
-	void object_clear(object obj);
-	int object_break(object obj);
+	object *object_init(object *obj);
+	int object_draw(object *obj);
+	void object_move(object *obj, position obj_pos);
+	void object_erase(object *obj);
+	void object_free(object *obj);
 	#endif
 #endif

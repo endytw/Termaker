@@ -12,6 +12,7 @@
 #include <stdio.h>
 #include <stdarg.h>
 #include <stdlib.h>
+#include <string.h>
 
 #if defined(_WIN32) || defined(_WIN64)
 	#include <windows.h>
@@ -69,7 +70,14 @@ int init(void) {
     
         DWORD newMode = (ENABLE_VIRTUAL_TERMINAL_INPUT | ENABLE_EXTENDED_FLAGS) & ~(ENABLE_ECHO_INPUT | ENABLE_LINE_INPUT | ENABLE_PROCESSED_INPUT);
         if (!SetConsoleMode(hIn, newMode)) return -2; // Error while Setting console mode
+		
+        COORD start_point = {0, 0};
+        SetConsoleCursorPosition(hOut, start_point);
+        DWORD written;
+        FillConsoleOutputCharacterA(hOut, ' ', rows * cols, start_point, &written);
+        FillConsoleOutputAttribute(hOut, word, rows * cols, start_point, &written);
     #else
+		if (!isatty(STDOUT_FILENO)) fprintf(stderr, "WARNING: stdout isn't working in tty now. You will not see your output");
         printf("\033[2J\033[H");
         fflush(stdout);
 		
@@ -181,6 +189,7 @@ void move(int height, int width) {
     fflush(stdout);
     pos.x = width;
     pos.y = height;
+	return;
 }
 
 int getkey(void) {
@@ -229,5 +238,55 @@ int getkey(void) {
 
 
 #if defined(_TERM_ABS_API)
+
+
+object *object_init(object *obj) {
+	object *objmem = malloc(sizeof(object));
+	if (!objmem) return NULL; // Cannot get a memory for object
+	
+	objmem->obj_pos = obj->obj_pos;
+	objmem->obj_size = obj->obj_size;
+	memcpy(objmem->sprite, obj->sprite, MAX_SPRITE_HEIGHT * sizeof(const char *));
+	objmem->is_visible = obj->is_visible;
+	
+	return objmem;
+}
+
+int object_draw(object *obj) {
+	if (obj->is_visible == 0) return 1; // Object is invisible, so...
+	
+	move(obj->obj_pos.y, obj->obj_pos.x);
+	for (int i = 0;  i < obj->obj_size.y; i++) {
+		if (obj->obj_pos.y + i >= rows) break; 
+        if (obj->sprite[i] == NULL) continue;
+		
+		move(obj->obj_pos.y + i, obj->obj_pos.x);
+		printf("%s", obj->sprite[i]);
+	}
+	return 0;
+}
+
+void object_move(object *obj, position obj_pos) {
+	obj->obj_pos = obj_pos;
+	return;
+}
+
+void object_erase(object *obj) {
+	for (int i = 0;  i < obj->obj_size.y; i++) {
+		if (obj->obj_pos.y + i >= rows) break; 
+        if (obj->sprite[i] == NULL) continue;
+		
+		move(obj->obj_pos.y + i, obj->obj_pos.x);
+		for (int i = 0; i<obj->obj_size.x; i++) printf(" ");
+	}
+	return;
+}
+
+void object_free(object *obj) {
+    if (obj) {
+        free(obj);
+    }
+	return;
+}
 
 #endif
