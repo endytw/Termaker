@@ -8,11 +8,11 @@
     Main Termaker's logic file.
 */
 
-#include "termaker.h"
 #include <stdio.h>
 #include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
+#include "termaker.h"
 
 #if defined(_WIN32) || defined(_WIN64)
 	#include <windows.h>
@@ -36,6 +36,8 @@
 	static struct termios old_termios;
 	static int old_fcntl_flags;
 #endif
+
+#define elif else if
 
 int rows = 0;
 int cols = 0;
@@ -255,7 +257,6 @@ object *object_init(object *obj) {
 int object_draw(object *obj) {
 	if (obj->is_visible == 0) return 1; // Object is invisible, so...
 	
-	move(obj->obj_pos.y, obj->obj_pos.x);
 	for (int i = 0;  i < obj->obj_size.y; i++) {
 		if (obj->obj_pos.y + i >= rows) break; 
         if (obj->sprite[i] == NULL) continue;
@@ -267,7 +268,25 @@ int object_draw(object *obj) {
 }
 
 void object_move(object *obj, position obj_pos) {
+	if (obj_pos.x < 0 || obj_pos.x > cols || obj_pos.y < 0 || obj_pos.y > rows) {
+		if (obj_pos.x > cols - obj->obj_size.x) obj->obj_pos.x = cols - obj->obj_size.x;
+		elif (obj_pos.x < 0) obj->obj_pos.x = 0;
+		else obj->obj_pos.x = obj_pos.x;
+	
+		if (obj_pos.y > rows - obj->obj_size.y) obj->obj_pos.y = rows - obj->obj_size.y;
+		elif (obj_pos.y < 0) obj->obj_pos.y = 0;
+		else obj->obj_pos.y = obj_pos.y;
+		return;
+	}
+	
 	obj->obj_pos = obj_pos;
+	return;
+}
+
+void object_teleport(object *obj, position obj_pos) {
+	object_erase(obj);
+	object_move(obj, obj_pos);
+	object_draw(obj);
 	return;
 }
 
@@ -277,7 +296,7 @@ void object_erase(object *obj) {
         if (obj->sprite[i] == NULL) continue;
 		
 		move(obj->obj_pos.y + i, obj->obj_pos.x);
-		for (int i = 0; i<obj->obj_size.x; i++) printf(" ");
+		for (int i2 = 0; i2<obj->obj_size.x; i2++) printf(" ");
 	}
 	return;
 }

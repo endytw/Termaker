@@ -74,7 +74,7 @@
 		position obj_pos; // POSITION OF TOP-LEFT CELL
 		position obj_size;
 		
-		char *sprite[MAX_SPRITE_HEIGHT];
+		unsigned char *sprite[MAX_SPRITE_HEIGHT];
 		
 		// Metadata
 		signed char is_visible;
@@ -83,6 +83,7 @@
 	object *object_init(object *obj);
 	int object_draw(object *obj);
 	void object_move(object *obj, position obj_pos);
+	void object_teleport(object *obj, position obj_pos);
 	void object_erase(object *obj);
 	void object_free(object *obj);
 	#endif
