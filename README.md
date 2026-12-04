@@ -7,9 +7,14 @@
 ![GitHub Release Date](https://img.shields.io/github/release-date/endytw/Termaker)
 
 
-**Termaker - library for creating terminal applications and games**
+**Termaker - crossplatform library for creating applications and games in terminal**
 
 </div>
+
+## Description
+*Termaker (sounds like "term-ey-ker") is an engine for TUI apps with support for Windows and Unix-like systems.* 
+
+*Termaker is very minimalist and useful: 5 functions (+ 6 functions in Abstraction API), 2 source files, written in C, can be optimized with -O3, easier development. Termaker doesn't require you to use it: you can do anything yourself.*
 
 ## Build
 
@@ -29,6 +34,11 @@ gcc -shared -fPIC termaker.c -o libtermaker.so
 ```
 
 *Windows isn't available for dynamic linking*
+
+3. For compilation, use:
+```sh
+gcc <your args and files> -ltermaker
+```
 
 ## License
 
