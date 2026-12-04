@@ -37,7 +37,7 @@ gcc -shared -fPIC termaker.c -o libtermaker.so
 
 3. For compilation, use:
 ```sh
-gcc <your args and files> -Ilibtermaker
+gcc <your args and files> -ltermaker
 ```
 
 ## License
