@@ -52,6 +52,8 @@
     extern int rows;
 	
 	extern position pos;
+	
+	#define MAP(y, x) map[(y) * cols + (x)]
 
     int init(void);
     int end(void);
@@ -59,6 +61,8 @@
     void move(int, int);
     void set_color(int, int);
     void reload_frame(void);
+	void flush(void);
+	int print(const char *format, ...);
 	int getkey(void);
 	
 	/*	Abstraction API
@@ -67,7 +71,6 @@
 	*/
 	
 	#if defined(_TERM_ABS_API)
-	
 	
 	//	Objects
 	typedef struct {

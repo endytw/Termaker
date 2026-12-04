@@ -37,10 +37,14 @@
 	static int old_fcntl_flags;
 #endif
 
+static void printw(const char *seq);
+
 #define elif else if
 
 int rows = 0;
 int cols = 0;
+
+unsigned char *map = NULL;
 
 position pos = {0, 0};
 
@@ -48,8 +52,10 @@ position pos = {0, 0};
 
     What initialization doing?
 
+		* (ONLY FOR UNIX-LIKE) Checks stdout
         * Clears screen
-        * Gets screen's size (Different methods for Windows and unix-like systems)
+        * Gets screen's size
+		* Saves and sets console mode
 
     What end of program doing?
 
@@ -80,8 +86,7 @@ int init(void) {
         FillConsoleOutputAttribute(hOut, word, rows * cols, start_point, &written);
     #else
 		if (!isatty(STDOUT_FILENO)) fprintf(stderr, "WARNING: stdout isn't working in tty now. You will not see your output");
-        printf("\033[2J\033[H");
-        fflush(stdout);
+        printw("\033[2J\033[H");
 		
 		if (tcgetattr(STDIN_FILENO, &old_termios) != 0) return -1; // Error while Getting console mode
     
@@ -97,7 +102,14 @@ int init(void) {
         rows = window.ws_row;
         cols = window.ws_col;
     #endif
-
+	
+	map = malloc(rows * cols);
+	if (!map) {
+		perror("malloc(map)");
+		return -3; // Error while getting dynamic memory address for map
+	}
+	memset(map, ' ', rows * cols);
+	
 	fflush(stdout);
     return 0;
 }
@@ -113,12 +125,14 @@ int end(void) {
         SetConsoleTextAttribute(hOut, FOREGROUND_RED | FOREGROUND_GREEN | FOREGROUND_BLUE);
         SetConsoleMode(hIn, oldMode);
     #else
-        printf("\033[2J\033[H\033[0m");
+        printw("\033[2J\033[H\033[0m");
 	
 		tcsetattr(STDIN_FILENO, TCSANOW, &old_termios);
 		fcntl(STDIN_FILENO, F_SETFL, old_fcntl_flags);
     #endif
-    fflush(stdout);
+	
+	free(map);
+	map = NULL;
     return 0;
 }
 
@@ -140,6 +154,17 @@ void reload_frame(void) {
         rows = window.ws_row;
         cols = window.ws_col;
     #endif
+	return;
+}
+
+void flush(void) {
+	#if defined(_WIN32) || defined(_WIN64)
+        DWORD written;
+        WriteConsoleA(hOut, map, rows * cols, &written, NULL);
+    #else
+        write(STDOUT_FILENO, map, rows * cols);
+    #endif
+	return;
 }
 
 void set_color(int color_number, int bg_color_number) {
@@ -148,30 +173,30 @@ void set_color(int color_number, int bg_color_number) {
         SetConsoleTextAttribute(hOut, attribute);
     #else
         switch (color_number) {
-            case 0: printf("\033[31m");       break;
-            case 1: printf("\033[38;5;214m"); break;
-            case 2: printf("\033[33m");       break;
-            case 3: printf("\033[32m");       break;
-            case 4: printf("\033[36m");       break;
-            case 5: printf("\033[34m");       break;
-            case 6: printf("\033[35m");       break;
-            case 7: printf("\033[30m");       break;
-            case 8: printf("\033[37m");       break;
+            case 0: printw("\033[31m");       break;
+            case 1: printw("\033[38;5;214m"); break;
+            case 2: printw("\033[33m");       break;
+            case 3: printw("\033[32m");       break;
+            case 4: printw("\033[36m");       break;
+            case 5: printw("\033[34m");       break;
+            case 6: printw("\033[35m");       break;
+            case 7: printw("\033[30m");       break;
+            case 8: printw("\033[37m");       break;
         }
         
         switch (bg_color_number) {
-            case 0: printf("\033[41m");       break;
-            case 1: printf("\033[48;5;214m"); break;
-            case 2: printf("\033[43m");       break;
-            case 3: printf("\033[42m");       break;
-            case 4: printf("\033[46m");       break;
-            case 5: printf("\033[44m");       break;
-            case 6: printf("\033[45m");       break;
-            case 7: printf("\033[40m");       break;
-            case 8: printf("\033[47m");       break;
+            case 0: printw("\033[41m");       break;
+            case 1: printw("\033[48;5;214m"); break;
+            case 2: printw("\033[43m");       break;
+            case 3: printw("\033[42m");       break;
+            case 4: printw("\033[46m");       break;
+            case 5: printw("\033[44m");       break;
+            case 6: printw("\033[45m");       break;
+            case 7: printw("\033[40m");       break;
+            case 8: printw("\033[47m");       break;
         }
     #endif
-    fflush(stdout);
+	return;
 }
 
 /*		========== WARNING ==========
@@ -182,13 +207,6 @@ void set_color(int color_number, int bg_color_number) {
 */
 
 void move(int height, int width) {
-    #if defined(_WIN32) || defined(_WIN64)
-        COORD coordinates = {(SHORT)width, (SHORT)height};
-        SetConsoleCursorPosition(hOut, coordinates);
-    #else
-        printf("\033[%d;%dH", height+1, width+1);
-    #endif
-    fflush(stdout);
     pos.x = width;
     pos.y = height;
 	return;
@@ -233,6 +251,47 @@ int getkey(void) {
     #endif
 }
 
+int print(const char *format, ...) {
+    unsigned char tmp[256];
+    va_list args;
+    
+    va_start(args, format);
+    int len = vsnprintf((char*)tmp, sizeof(tmp), format, args);
+    va_end(args);
+    
+    if (len < 0) return -1;
+    if (len > (int)sizeof(tmp) - 1) len = sizeof(tmp) - 1;
+    
+    int x = pos.x;
+    int y = pos.y;
+    
+    for (int i = 0; i < len; i++) {
+        if (tmp[i] == '\n') {
+            y++;
+            x = 0;
+            continue;
+        }
+        if (x >= cols) { x = 0; y++; }
+        if (y >= rows) break;
+        
+        MAP(y, x) = tmp[i];
+        x++;
+    }
+    
+    pos.x = x;
+    pos.y = y;
+    return len;
+}
+
+static void printw(const char *seq) {
+    #if defined(_WIN32) || defined(_WIN64)
+        DWORD written;
+        WriteConsoleA(hOut, seq, strlen(seq), &written, NULL);
+    #else
+        write(STDOUT_FILENO, seq, strlen(seq));
+    #endif
+}
+
 /*	Abstraction API
 	
 	TO ENABLE ABSTRACTION API, DEFINE "_TERM_ABS_API"
@@ -262,7 +321,7 @@ int object_draw(object *obj) {
         if (obj->sprite[i] == NULL) continue;
 		
 		move(obj->obj_pos.y + i, obj->obj_pos.x);
-		printf("%s", obj->sprite[i]);
+		print("%s", obj->sprite[i]);
 	}
 	return 0;
 }
@@ -296,7 +355,7 @@ void object_erase(object *obj) {
         if (obj->sprite[i] == NULL) continue;
 		
 		move(obj->obj_pos.y + i, obj->obj_pos.x);
-		for (int i2 = 0; i2<obj->obj_size.x; i2++) printf(" ");
+		for (int i2 = 0; i2<obj->obj_size.x; i2++) print(" ");
 	}
 	return;
 }
