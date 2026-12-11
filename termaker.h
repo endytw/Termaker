@@ -14,21 +14,6 @@
 	#define MAX_SPRITE_HEIGHT 16
 
     // COLORS AND OTHER TEXT ATTRIBUTES
-    #if defined(_WIN32) || defined(_WIN64)
-	typedef enum {
-        red = 4,
-        orange = 6,
-        yellow = 14,
-        green = 2,
-        cyan = 3,
-        blue = 1,
-        purple = 5,
-        black = 0,
-        white = 15,
-		reset = 16
-    } color;
-	
-    #else
 	typedef enum {
         red = 0,
         orange = 1, 
@@ -41,7 +26,6 @@
         white = 8, 
         reset = 9
     } color;
-    #endif
 
     typedef struct {
         int x;

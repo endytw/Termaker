@@ -116,18 +116,20 @@ int init(void) {
 
 int end(void) {
     #if defined(_WIN32) || defined(_WIN64)
+		SetConsoleTextAttribute(hOut, FOREGROUND_RED | FOREGROUND_GREEN | FOREGROUND_BLUE);
+	
         COORD start_point = {0, 0};
         SetConsoleCursorPosition(hOut, start_point);
         DWORD written;
         FillConsoleOutputCharacterA(hOut, ' ', rows * cols, start_point, &written);
         FillConsoleOutputAttribute(hOut, word, rows * cols, start_point, &written);
         
-        SetConsoleTextAttribute(hOut, FOREGROUND_RED | FOREGROUND_GREEN | FOREGROUND_BLUE);
         SetConsoleMode(hIn, oldMode);
     #else
-        printw("\033[2J\033[H\033[0m");
+        printw("\033[0m\033[2J\033[H");
 	
 		tcsetattr(STDIN_FILENO, TCSANOW, &old_termios);
+		
 		fcntl(STDIN_FILENO, F_SETFL, old_fcntl_flags);
     #endif
 	
@@ -169,32 +171,66 @@ void flush(void) {
 
 void set_color(int color_number, int bg_color_number) {
     #if defined(_WIN32) || defined(_WIN64)
-        WORD attribute = (WORD)((bg_color_number << 4) | (color_number & 0x0F));
-        SetConsoleTextAttribute(hOut, attribute);
-    #else
+		WORD attribute;
+		int color;
+		
         switch (color_number) {
-            case 0: printw("\033[31m");       break;
-            case 1: printw("\033[38;5;214m"); break;
-            case 2: printw("\033[33m");       break;
-            case 3: printw("\033[32m");       break;
-            case 4: printw("\033[36m");       break;
-            case 5: printw("\033[34m");       break;
-            case 6: printw("\033[35m");       break;
-            case 7: printw("\033[30m");       break;
-            case 8: printw("\033[37m");       break;
+            case 0: color = 0x04;	break;
+            case 1:	color = 0x06;	break;
+            case 2: color = 0x06;	break;
+            case 3: color = 0x0A;	break;
+            case 4: color = 0x0B;	break;
+            case 5: color = 0x09;	break;
+            case 6: color = 0x0D;	break;
+            case 7: color = 0x00;	break;
+            case 8: color = 0x0F;	break;
         }
         
         switch (bg_color_number) {
-            case 0: printw("\033[41m");       break;
-            case 1: printw("\033[48;5;214m"); break;
-            case 2: printw("\033[43m");       break;
-            case 3: printw("\033[42m");       break;
-            case 4: printw("\033[46m");       break;
-            case 5: printw("\033[44m");       break;
-            case 6: printw("\033[45m");       break;
-            case 7: printw("\033[40m");       break;
-            case 8: printw("\033[47m");       break;
+            case 0: attribute = (WORD)((0x04 << 4) | (color & 0x0F));	break;
+            case 1: attribute = (WORD)((0x06 << 4) | (color & 0x0F));	break;
+            case 2: attribute = (WORD)((0x06 << 4) | (color & 0x0F));	break;
+            case 3: attribute = (WORD)((0x0A << 4) | (color & 0x0F));	break;
+            case 4: attribute = (WORD)((0x0B << 4) | (color & 0x0F));	break;
+            case 5: attribute = (WORD)((0x09 << 4) | (color & 0x0F));	break;
+            case 6: attribute = (WORD)((0x0D << 4) | (color & 0x0F));	break;
+            case 7: attribute = (WORD)((0x00 << 4) | (color & 0x0F)); break;
+            case 8: attribute = (WORD)((0x0F << 4) | (color & 0x0F));	break;
         }
+		
+		SetConsoleTextAttribute(hOut, attribute);
+    #else
+		char seq1[8];
+		char seq2[8];
+        switch (color_number) {
+            case 0: strcpy(seq1, "\033[31m"); break;
+            case 1: strcpy(seq1, "\033[33m"); break;
+            case 2: strcpy(seq1, "\033[33m"); break;
+            case 3: strcpy(seq1, "\033[32m"); break;
+            case 4: strcpy(seq1, "\033[36m"); break;
+            case 5: strcpy(seq1, "\033[34m"); break;
+            case 6: strcpy(seq1, "\033[35m"); break;
+            case 7: strcpy(seq1, "\033[30m"); break;
+            case 8: strcpy(seq1, "\033[37m"); break;
+        }
+		
+        switch (bg_color_number) {
+            case 0: strcpy(seq2, "\033[41m"); break;
+            case 1: strcpy(seq2, "\033[43m"); break;
+            case 2: strcpy(seq2, "\033[43m"); break;
+            case 3: strcpy(seq2, "\033[42m"); break;
+            case 4: strcpy(seq2, "\033[46m"); break;
+            case 5: strcpy(seq2, "\033[44m"); break;
+            case 6: strcpy(seq2, "\033[45m"); break;
+            case 7: strcpy(seq2, "\033[40m"); break;
+            case 8: strcpy(seq2, "\033[47m"); break;
+        }
+		
+		char seq[strlen(seq1)+strlen(seq2)+1];
+		memcpy(seq, seq1, strlen(seq1));
+		memcpy(seq + strlen(seq1), seq2, strlen(seq2) + 1);
+		
+		printw(seq);
     #endif
 	return;
 }
