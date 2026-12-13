@@ -31,7 +31,7 @@
 	#include <fcntl.h>
 	#include <errno.h>
 
-    struct winsize window;
+    static struct winsize window;
 	
 	static struct termios old_termios;
 	static int old_fcntl_flags;
@@ -45,6 +45,7 @@ int rows = 0;
 int cols = 0;
 
 unsigned char *map = NULL;
+unsigned char *attr_map = NULL;
 
 position pos = {0, 0};
 
@@ -56,6 +57,7 @@ position pos = {0, 0};
         * Clears screen
         * Gets screen's size
 		* Saves and sets console mode
+		* Generates screen map
 
     What end of program doing?
 
@@ -103,12 +105,21 @@ int init(void) {
         cols = window.ws_col;
     #endif
 	
-	map = malloc(rows * cols);
+	size_t scr_size = rows*cols;
+	
+	map = malloc(scr_size);
 	if (!map) {
 		perror("malloc(map)");
-		return -3; // Error while getting dynamic memory address for map
+		return -3; // Error while getting dynamic memory address
 	}
-	memset(map, ' ', rows * cols);
+	memset(map, ' ', scr_size);
+	
+	attr_map = malloc(scr_size);
+	if (!attr_map) {
+		perror("malloc(attr_map)");
+		return -3; // Error while getting dynamic memory address
+	}
+	memset(attr_map, ' ', scr_size);
 	
 	fflush(stdout);
     return 0;
@@ -116,23 +127,27 @@ int init(void) {
 
 int end(void) {
     #if defined(_WIN32) || defined(_WIN64)
+		SetConsoleTextAttribute(hOut, FOREGROUND_RED | FOREGROUND_GREEN | FOREGROUND_BLUE);
+	
         COORD start_point = {0, 0};
         SetConsoleCursorPosition(hOut, start_point);
         DWORD written;
         FillConsoleOutputCharacterA(hOut, ' ', rows * cols, start_point, &written);
         FillConsoleOutputAttribute(hOut, word, rows * cols, start_point, &written);
         
-        SetConsoleTextAttribute(hOut, FOREGROUND_RED | FOREGROUND_GREEN | FOREGROUND_BLUE);
         SetConsoleMode(hIn, oldMode);
     #else
-        printw("\033[2J\033[H\033[0m");
+        printw("\033[0m\033[2J\033[H");
 	
 		tcsetattr(STDIN_FILENO, TCSANOW, &old_termios);
+		
 		fcntl(STDIN_FILENO, F_SETFL, old_fcntl_flags);
     #endif
 	
 	free(map);
 	map = NULL;
+	free(attr_map);
+	attr_map = NULL;
     return 0;
 }
 
@@ -141,10 +156,14 @@ int end(void) {
 	reload_frame() updates screen's size
 	set_color() sets color through WindowsAPI (SetConsoleTextAttribute) or through escape sequences
 	move() moves cursor position to selected coordinates
-
+	print() prints text with formating
+	flush() reloads output
+	getkey() gets pressed key
 */
 
 void reload_frame(void) {
+	size_t old_cols = cols;
+	size_t old_rows = rows;
     #if defined(_WIN32) || defined(_WIN64)
         GetConsoleScreenBufferInfo(hOut, &scr_buffer);
         rows = scr_buffer.srWindow.Bottom - scr_buffer.srWindow.Top + 1;
@@ -154,6 +173,27 @@ void reload_frame(void) {
         rows = window.ws_row;
         cols = window.ws_col;
     #endif
+	
+	if (old_rows != rows || old_cols != cols) {
+		size_t scr_size = rows*cols;
+		unsigned char old_map[scr_size];
+		strcpy(old_map, (char*)map);
+		
+		unsigned char old_attr_map[scr_size];
+		strcpy(old_attr_map, (char*)attr_map);
+		
+		free(map);
+		free(attr_map);
+		
+		map = malloc(scr_size);
+		if (!map) {free(map); map = NULL; return;}
+		
+		attr_map = malloc(scr_size);
+		if (!map) {free(attr_map); attr_map = NULL; return;}
+		
+		strcpy(map, (char*)old_map);
+		strcpy(attr_map, (char*)old_attr_map);
+	}
 	return;
 }
 
@@ -169,42 +209,72 @@ void flush(void) {
 
 void set_color(int color_number, int bg_color_number) {
     #if defined(_WIN32) || defined(_WIN64)
-        WORD attribute = (WORD)((bg_color_number << 4) | (color_number & 0x0F));
-        SetConsoleTextAttribute(hOut, attribute);
-    #else
+		WORD attribute;
+		int color;
+		
         switch (color_number) {
-            case 0: printw("\033[31m");       break;
-            case 1: printw("\033[38;5;214m"); break;
-            case 2: printw("\033[33m");       break;
-            case 3: printw("\033[32m");       break;
-            case 4: printw("\033[36m");       break;
-            case 5: printw("\033[34m");       break;
-            case 6: printw("\033[35m");       break;
-            case 7: printw("\033[30m");       break;
-            case 8: printw("\033[37m");       break;
+            case 0: color = 0x04;	break;
+            case 1:	color = 0x06;	break;
+            case 2: color = 0x06;	break;
+            case 3: color = 0x0A;	break;
+            case 4: color = 0x0B;	break;
+            case 5: color = 0x09;	break;
+            case 6: color = 0x0D;	break;
+            case 7: color = 0x00;	break;
+            case 8: color = 0x0F;	break;
         }
         
         switch (bg_color_number) {
-            case 0: printw("\033[41m");       break;
-            case 1: printw("\033[48;5;214m"); break;
-            case 2: printw("\033[43m");       break;
-            case 3: printw("\033[42m");       break;
-            case 4: printw("\033[46m");       break;
-            case 5: printw("\033[44m");       break;
-            case 6: printw("\033[45m");       break;
-            case 7: printw("\033[40m");       break;
-            case 8: printw("\033[47m");       break;
+            case 0: attribute = (WORD)((0x04 << 4) | (color & 0x0F));	break;
+            case 1: attribute = (WORD)((0x06 << 4) | (color & 0x0F));	break;
+            case 2: attribute = (WORD)((0x06 << 4) | (color & 0x0F));	break;
+            case 3: attribute = (WORD)((0x0A << 4) | (color & 0x0F));	break;
+            case 4: attribute = (WORD)((0x0B << 4) | (color & 0x0F));	break;
+            case 5: attribute = (WORD)((0x09 << 4) | (color & 0x0F));	break;
+            case 6: attribute = (WORD)((0x0D << 4) | (color & 0x0F));	break;
+            case 7: attribute = (WORD)((0x00 << 4) | (color & 0x0F));	break;
+            case 8: attribute = (WORD)((0x0F << 4) | (color & 0x0F));	break;
         }
+		
+		SetConsoleTextAttribute(hOut, attribute);
+    #else
+		char seq1[8];
+		char seq2[8];
+        switch (color_number) {
+            case 0: strcpy(seq1, "\033[31m"); break;
+            case 1: strcpy(seq1, "\033[33m"); break;
+            case 2: strcpy(seq1, "\033[33m"); break;
+            case 3: strcpy(seq1, "\033[32m"); break;
+            case 4: strcpy(seq1, "\033[36m"); break;
+            case 5: strcpy(seq1, "\033[34m"); break;
+            case 6: strcpy(seq1, "\033[35m"); break;
+            case 7: strcpy(seq1, "\033[30m"); break;
+            case 8: strcpy(seq1, "\033[37m"); break;
+        }
+		
+        switch (bg_color_number) {
+            case 0: strcpy(seq2, "\033[41m"); break;
+            case 1: strcpy(seq2, "\033[43m"); break;
+            case 2: strcpy(seq2, "\033[43m"); break;
+            case 3: strcpy(seq2, "\033[42m"); break;
+            case 4: strcpy(seq2, "\033[46m"); break;
+            case 5: strcpy(seq2, "\033[44m"); break;
+            case 6: strcpy(seq2, "\033[45m"); break;
+            case 7: strcpy(seq2, "\033[40m"); break;
+            case 8: strcpy(seq2, "\033[47m"); break;
+        }
+		
+		size_t seq1_len = strlen(seq1);
+		size_t seq2_len = strlen(seq2);
+		
+		char seq[seq1_len+seq2_len+1];
+		memcpy(seq, seq1, seq1_len);
+		memcpy(seq + seq1_len, seq2, seq2_len + 1);
+		
+		printw(seq);
     #endif
 	return;
 }
-
-/*		========== WARNING ==========
-
-		Structure "pos" doesn't update if you use (v)(s/n/sn)printf().
-		It updates only through move() function.
-
-*/
 
 void move(int height, int width) {
     pos.x = width;
@@ -252,15 +322,16 @@ int getkey(void) {
 }
 
 int print(const char *format, ...) {
-    unsigned char tmp[256];
+	size_t size = cols*rows;
+	unsigned char tmp[size];
     va_list args;
     
     va_start(args, format);
-    int len = vsnprintf((char*)tmp, sizeof(tmp), format, args);
+    int len = vsnprintf((char*)tmp, size, format, args);
     va_end(args);
     
     if (len < 0) return -1;
-    if (len > (int)sizeof(tmp) - 1) len = sizeof(tmp) - 1;
+    if (len > (int)size - 1) len = size - 1;
     
     int x = pos.x;
     int y = pos.y;
@@ -283,6 +354,10 @@ int print(const char *format, ...) {
     return len;
 }
 
+int attribute(const char *seq) {
+	
+}
+
 static void printw(const char *seq) {
     #if defined(_WIN32) || defined(_WIN64)
         DWORD written;
@@ -290,6 +365,7 @@ static void printw(const char *seq) {
     #else
         write(STDOUT_FILENO, seq, strlen(seq));
     #endif
+	return;
 }
 
 /*	Abstraction API
@@ -342,7 +418,7 @@ void object_move(object *obj, position obj_pos) {
 	return;
 }
 
-void object_teleport(object *obj, position obj_pos) {
+inline void object_teleport(object *obj, position obj_pos) {
 	object_erase(obj);
 	object_move(obj, obj_pos);
 	object_draw(obj);
@@ -350,12 +426,16 @@ void object_teleport(object *obj, position obj_pos) {
 }
 
 void object_erase(object *obj) {
-	for (int i = 0;  i < obj->obj_size.y; i++) {
+	size_t x_size = obj->obj_size;
+	unsigned char empty[x_size];
+	memset(empty, ' ', x_size);
+	
+	for (int i = 0; i < obj->obj_size.y; i++) {
 		if (obj->obj_pos.y + i >= rows) break; 
         if (obj->sprite[i] == NULL) continue;
 		
 		move(obj->obj_pos.y + i, obj->obj_pos.x);
-		for (int i2 = 0; i2<obj->obj_size.x; i2++) print(" ");
+		print("%s", empty);
 	}
 	return;
 }

@@ -52,7 +52,10 @@
     extern int rows;
 	
 	extern position pos;
+	extern unsigned char *map;
+	extern unsigned char *attr_map;
 	
+	#define ATTR_MAP(y, x) map[(y) * cols + (x)]
 	#define MAP(y, x) map[(y) * cols + (x)]
 
     int init(void);
@@ -63,6 +66,7 @@
     void reload_frame(void);
 	void flush(void);
 	int print(const char *format, ...);
+	int attribute(const char *seq);
 	int getkey(void);
 	
 	/*	Abstraction API
