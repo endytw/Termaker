@@ -1,0 +1,35 @@
+#	.gitignore
+#	COPYRIGHT (C) 2026 Endy (endy.justatwink@gmail.com)
+#	Licensed under GNU GPL v3
+
+#	GitHub - https://github.com/endytw/Termaker
+
+#	Description:
+#	File to exclude unnecessary or sensitive files from Git history.
+
+
+# Build trash
+*.dll
+*.o
+*.obj
+*.exe
+*.a
+*.bin
+*.so
+
+# IDE folders
+.idea/
+.clion/
+.settings/
+nbproject/
+*.xcodeproj/
+*.xcworkspace/
+.vscode/
+
+# Build folders
+out/
+bin/
+build/
+dist/
+target/
+test/
