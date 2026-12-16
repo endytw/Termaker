@@ -18,27 +18,28 @@
 
 ## Build
 
-**Static linking**
-1. Download a source code and move files in your project's directory
-2. Add '#include "termaker.h"' to top of the file and compile with a program.
-
-**Dynamic linking**
-1. Download a source code
-2. Compile a library:
-
-
-
+### Instruction
+1. Download [GNU make](https://www.gnu.org/software/make/#download)
+2. Clone repository:
 ```sh
-# ONLY FOR UNIX (LIKE) SYSTEMS
-gcc -shared -fPIC termaker.c -o libtermaker.so
+git clone https://github.com/endytw/Termaker.git
+```
+3. Start building:
+```sh
+make <your args> <your command>
 ```
 
-*Windows isn't available for dynamic linking*
+### Arguments
 
-3. For compilation, use:
-```sh
-gcc <your args and files> -ltermaker
-```
+**IS_DLL=**
+>  0 - static linking (.exe/.out)
+> 
+>  1 - dynamic linking (.so/.dll)
+
+**WINDOWS=**
+>  0 - compiling for Unix-like
+> 
+>  1 - compiling for Windows (Temporarily unavailable. The error will be fixed later.)
 
 ## License
 
