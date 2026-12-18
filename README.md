@@ -1,6 +1,8 @@
 <div align="center">
 
 
+<img src="https://github.com/endytw/Termaker/blob/95a0e511f3f21ff17b87b1e4c82e1b7376151edf/Termaker.svg" width="128px" height="128px">
+
 # Termaker
 ![GitHub License](https://img.shields.io/github/license/endytw/Termaker)
 ![GitHub Issues](https://img.shields.io/github/issues/endytw/Termaker)
