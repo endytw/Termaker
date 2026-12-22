@@ -41,7 +41,7 @@ make <your args> <your command>
 **WINDOWS=**
 >  0 - compiling for Unix-like
 > 
->  1 - compiling for Windows (Temporarily unavailable. The error will be fixed later.)
+>  1 - compiling for Windows
 
 ## License
 

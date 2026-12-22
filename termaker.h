@@ -11,6 +11,18 @@
 #ifndef TERMAKER_H
     #define TERMAKER_H
 	
+	#ifdef BDLL
+		#define DLL __declspec(dllexport)
+	#elif defined(UDLL)
+		#define DLL __declspec(dllimport)
+	#else
+		#define DLL
+	#endif
+	
+	#ifdef __cplusplus
+	extern "C" {
+	#endif
+	
 	#define MAX_SPRITE_HEIGHT 16
 
     // COLORS AND OTHER TEXT ATTRIBUTES
@@ -56,18 +68,18 @@
 	extern unsigned char *attr_map;
 	
 	#define ATTR_MAP(y, x) map[(y) * cols + (x)]
-	#define MAP(y, x) map[(y) * cols + (x)]
+	#define MAP(y, x) attr_map[(y) * cols + (x)]
 
-    int init(void);
-    int end(void);
+    DLL int init(void);
+    DLL int end(void);
 
-    void move(int, int);
-    void set_color(int, int);
-    void reload_frame(void);
-	void flush(void);
-	int print(const char *format, ...);
-	int attribute(const char *seq);
-	int getkey(void);
+    DLL void move(int, int);
+    DLL void set_color(int, int);
+    DLL void reload_frame(void);
+	DLL void flush(void);
+	DLL int print(const char *format, ...);
+	DLL int attribute(const char *seq);
+	DLL int getkey(void);
 	
 	/*	Abstraction API
 	
@@ -87,11 +99,15 @@
 		signed char is_visible;
 	} object;
 	
-	object *object_init(object *obj);
-	int object_draw(object *obj);
-	void object_move(object *obj, position obj_pos);
-	void object_teleport(object *obj, position obj_pos);
-	void object_erase(object *obj);
-	void object_free(object *obj);
+	DLL object *object_init(object *obj);
+	DLL int object_draw(object *obj);
+	DLL void object_move(object *obj, position obj_pos);
+	DLL void object_teleport(object *obj, position obj_pos);
+	DLL void object_erase(object *obj);
+	DLL void object_free(object *obj);
+	#endif
+	
+	#ifdef __cplusplus
+	}
 	#endif
 #endif

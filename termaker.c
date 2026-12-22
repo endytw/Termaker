@@ -39,8 +39,6 @@
 
 static void printw(const char *seq);
 
-#define elif else if
-
 int rows = 0;
 int cols = 0;
 
@@ -64,7 +62,7 @@ position pos = {0, 0};
         * Clears screen
 */
 
-int init(void) {
+DLL int init(void) {
     #if defined(_WIN32) || defined(_WIN64)
         hOut = GetStdHandle(STD_OUTPUT_HANDLE);
         hIn  = GetStdHandle(STD_INPUT_HANDLE);
@@ -125,7 +123,7 @@ int init(void) {
     return 0;
 }
 
-int end(void) {
+DLL int end(void) {
     #if defined(_WIN32) || defined(_WIN64)
 		SetConsoleTextAttribute(hOut, FOREGROUND_RED | FOREGROUND_GREEN | FOREGROUND_BLUE);
 	
@@ -161,7 +159,7 @@ int end(void) {
 	getkey() gets pressed key
 */
 
-void reload_frame(void) {
+DLL void reload_frame(void) {
 	size_t old_cols = cols;
 	size_t old_rows = rows;
     #if defined(_WIN32) || defined(_WIN64)
@@ -197,7 +195,7 @@ void reload_frame(void) {
 	return;
 }
 
-void flush(void) {
+DLL void flush(void) {
 	#if defined(_WIN32) || defined(_WIN64)
         DWORD written;
         WriteConsoleA(hOut, map, rows * cols, &written, NULL);
@@ -207,7 +205,7 @@ void flush(void) {
 	return;
 }
 
-void set_color(int color_number, int bg_color_number) {
+DLL void set_color(int color_number, int bg_color_number) {
     #if defined(_WIN32) || defined(_WIN64)
 		WORD attribute;
 		int color;
@@ -276,13 +274,13 @@ void set_color(int color_number, int bg_color_number) {
 	return;
 }
 
-void move(int height, int width) {
+DLL void move(int height, int width) {
     pos.x = width;
     pos.y = height;
 	return;
 }
 
-int getkey(void) {
+DLL int getkey(void) {
     #if defined(_WIN32) || defined(_WIN64)
         DWORD localNumRead = 0;
         if (!ReadConsoleInputW(hIn, input, 128, &localNumRead)) return -1;
@@ -321,7 +319,7 @@ int getkey(void) {
     #endif
 }
 
-int print(const char *format, ...) {
+DLL int print(const char *format, ...) {
 	size_t size = cols*rows;
 	unsigned char tmp[size];
     va_list args;
@@ -354,9 +352,7 @@ int print(const char *format, ...) {
     return len;
 }
 
-int attribute(const char *seq) {
-	
-}
+DLL int attribute(const char *seq);
 
 static void printw(const char *seq) {
     #if defined(_WIN32) || defined(_WIN64)
@@ -377,7 +373,7 @@ static void printw(const char *seq) {
 #if defined(_TERM_ABS_API)
 
 
-object *object_init(object *obj) {
+DLL object *object_init(object *obj) {
 	object *objmem = malloc(sizeof(object));
 	if (!objmem) return NULL; // Cannot get a memory for object
 	
@@ -389,7 +385,7 @@ object *object_init(object *obj) {
 	return objmem;
 }
 
-int object_draw(object *obj) {
+DLL int object_draw(object *obj) {
 	if (obj->is_visible == 0) return 1; // Object is invisible, so...
 	
 	for (int i = 0;  i < obj->obj_size.y; i++) {
@@ -402,14 +398,14 @@ int object_draw(object *obj) {
 	return 0;
 }
 
-void object_move(object *obj, position obj_pos) {
+DLL void object_move(object *obj, position obj_pos) {
 	if (obj_pos.x < 0 || obj_pos.x > cols || obj_pos.y < 0 || obj_pos.y > rows) {
 		if (obj_pos.x > cols - obj->obj_size.x) obj->obj_pos.x = cols - obj->obj_size.x;
-		elif (obj_pos.x < 0) obj->obj_pos.x = 0;
+		else if (obj_pos.x < 0) obj->obj_pos.x = 0;
 		else obj->obj_pos.x = obj_pos.x;
 	
 		if (obj_pos.y > rows - obj->obj_size.y) obj->obj_pos.y = rows - obj->obj_size.y;
-		elif (obj_pos.y < 0) obj->obj_pos.y = 0;
+		else if (obj_pos.y < 0) obj->obj_pos.y = 0;
 		else obj->obj_pos.y = obj_pos.y;
 		return;
 	}
@@ -418,15 +414,15 @@ void object_move(object *obj, position obj_pos) {
 	return;
 }
 
-inline void object_teleport(object *obj, position obj_pos) {
+DLL inline void object_teleport(object *obj, position obj_pos) {
 	object_erase(obj);
 	object_move(obj, obj_pos);
 	object_draw(obj);
 	return;
 }
 
-void object_erase(object *obj) {
-	size_t x_size = obj->obj_size;
+DLL void object_erase(object *obj) {
+	size_t x_size = obj->obj_size.x;
 	unsigned char empty[x_size];
 	memset(empty, ' ', x_size);
 	
@@ -440,7 +436,7 @@ void object_erase(object *obj) {
 	return;
 }
 
-void object_free(object *obj) {
+DLL void object_free(object *obj) {
     if (obj) {
         free(obj);
     }

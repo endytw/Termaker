@@ -22,12 +22,12 @@
 
 # Build variables
 IS_DLL	?= 0 # 0 - Static linking (.exe/.out), 1 - dynamic linking (.so/.dll)
-WINDOWS	?= 1 # 0 - Linux/Unix-like, 1 - Windows
+WINDOWS	?= 0 # 0 - Linux/Unix-like, 1 - Windows
 
-CC		= gcc
-INPUT	= termaker.c
-OUTPUT	= termaker
-FLAGS	= 
+CC		:= gcc
+INPUT	:= termaker.c
+OUTPUT	:= termaker
+FLAGS	:=
 
 # Checking build variables
 ifeq ($(IS_DLL), 0)
@@ -39,7 +39,7 @@ ifeq ($(IS_DLL), 0)
 else
 	FLAGS += -fPIC -shared
 	ifeq ($(WINDOWS), 1)
-		FLAGS += -DDLL
+		FLAGS += -DBDLL
 		OUTPUT := $(OUTPUT).dll
 	else
 		OUTPUT := $(OUTPUT).so
@@ -56,15 +56,19 @@ $(OUTPUT): $(INPUT)
 	$(CC) $(FLAGS) $(INPUT) -o $(OUTPUT)
 
 clean:
+ifeq ($(WINDOWS), 1)
+	del *.exe *.o *.dll *.so *.obj *.a *.bin *.out 
+else
 	rm -f *.exe *.o *.dll *.so *.obj *.a *.bin *.out
+endif
 
 run: 
 ifeq ($(IS_DLL), 1)
-	@echo "ERROR: You can't launch a dynamic linking library directly!"
+	$(error ERROR: You can't launch a dynamic linking library directly!)
 else
-	ifeq ($(WINDOWS), 1)
-		./$(OUTPUT)
-	else
-		./$(OUTPUT)
-	endif
+ifeq ($(WINDOWS), 1)
+	./$(OUTPUT)
+else
+	./$(OUTPUT)
+endif
 endif
