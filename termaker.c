@@ -79,10 +79,10 @@ DLL int init(void) {
         rows = scr_buffer.srWindow.Bottom - scr_buffer.srWindow.Top + 1;
         cols = scr_buffer.srWindow.Right - scr_buffer.srWindow.Left + 1;
     
-        if (!GetConsoleMode(hIn, &oldMode)) return -1; /* Error while Getting console mode */
+        if (!GetConsoleMode(hIn, &oldMode)) return GET_CONSOLE_MODE_ERROR; /* Error while Getting console mode */
     
         newMode = (ENABLE_VIRTUAL_TERMINAL_INPUT | ENABLE_EXTENDED_FLAGS) & ~(ENABLE_ECHO_INPUT | ENABLE_LINE_INPUT | ENABLE_PROCESSED_INPUT);
-        if (!SetConsoleMode(hIn, newMode)) return -2; /* Error while Setting console mode */
+        if (!SetConsoleMode(hIn, newMode)) return SET_CONSOLE_MODE_ERROR; /* Error while Setting console mode */
 		
         SetConsoleCursorPosition(hOut, start_point);
         FillConsoleOutputCharacterA(hOut, ' ', rows * cols, start_point, &written);
@@ -93,12 +93,12 @@ DLL int init(void) {
 		if (!isatty(STDOUT_FILENO)) fprintf(stderr, "WARNING: stdout isn't working in tty now. You will not see your output");
         printw("\033[2J\033[H");
 		
-		if (tcgetattr(STDIN_FILENO, &old_termios) != 0) return -1; /* Error while Getting console mode */
+		if (tcgetattr(STDIN_FILENO, &old_termios) != 0) return GET_CONSOLE_MODE_ERROR; /* Error while Getting console mode */
     
 		new_termios = old_termios;
 		new_termios.c_lflag &= ~(ICANON | ECHO);
     
-		if (tcsetattr(STDIN_FILENO, TCSANOW, &new_termios) != 0) return -2; /* Error while Setting console mode */
+		if (tcsetattr(STDIN_FILENO, TCSANOW, &new_termios) != 0) return SET_CONSOLE_MODE_ERROR; /* Error while Setting console mode */
     
 		old_fcntl_flags = fcntl(STDIN_FILENO, F_GETFL, 0);
 		fcntl(STDIN_FILENO, F_SETFL, old_fcntl_flags | O_NONBLOCK);
@@ -113,14 +113,14 @@ DLL int init(void) {
 	map = malloc(scr_size);
 	if (!map) {
 		perror("malloc(map)");
-		return -3; /* Error while getting dynamic memory address */
+		return ALLOCATION_ERROR; /* Error while getting dynamic memory address */
 	}
 	memset(map, ' ', scr_size);
 	
 	attr_map = malloc(scr_size);
 	if (!attr_map) {
 		perror("malloc(attr_map)");
-		return -3; /* Error while getting dynamic memory address */
+		return ALLOCATION_ERROR; /* Error while getting dynamic memory address */
 	}
 	memset(attr_map, ' ', scr_size);
 	
@@ -165,7 +165,7 @@ DLL int end(void) {
 	getkey() gets pressed key
 */
 
-DLL void reload_frame(void) {
+DLL int reload_frame(void) {
 	int old_cols = cols;
 	int old_rows = rows;
 	int scr_size;
@@ -186,28 +186,28 @@ DLL void reload_frame(void) {
 		scr_size = rows*cols;
 		
 		old_map = malloc(scr_size);
-		if (!old_map) return;
+		if (!old_map) return ALLOCATION_ERROR;
 		memcpy(old_map, map, scr_size);
 		
 		old_attr_map = malloc(scr_size);
-		if (!old_attr_map) return;
+		if (!old_attr_map) return ALLOCATION_ERROR;
 		memcpy(old_attr_map, attr_map, scr_size);
 		
 		free(map);
 		free(attr_map);
 		
 		map = malloc(scr_size);
-		if (!map) {free(map); map = NULL; return;}
+		if (!map) {free(map); map = NULL; return ALLOCATION_ERROR;}
 		
 		attr_map = malloc(scr_size);
-		if (!map) {free(attr_map); attr_map = NULL; return;}
+		if (!map) {free(attr_map); attr_map = NULL; return ALLOCATION_ERROR;}
 		
 		memcpy(map, old_map, scr_size);
 		memcpy(attr_map, old_attr_map, scr_size);
 		
 		free(old_map);
 	}
-	return;
+	return 0;
 }
 
 DLL void flush(void) {
@@ -302,7 +302,7 @@ DLL int getkey(void) {
 		DWORD i;
         DWORD localNumRead = 0;
 		
-        if (!ReadConsoleInputW(hIn, input, 128, &localNumRead)) return -1;
+        if (!ReadConsoleInputW(hIn, input, 128, &localNumRead)) return CANT_GET_KEY;
 			
         for (; i < localNumRead; i++) {
             if (input[i].EventType == KEY_EVENT && input[i].Event.KeyEvent.bKeyDown) {
@@ -317,7 +317,7 @@ DLL int getkey(void) {
                 return (int)ch;
             }
         }
-        return -1;
+        return CANT_GET_KEY;
     #else
 		unsigned char buf[4];
         int numRead = read(STDIN_FILENO, buf, 4);
@@ -328,13 +328,13 @@ DLL int getkey(void) {
         
         if (numRead == -1) {
             if (errno == EAGAIN || errno == EWOULDBLOCK) {
-                return -1;
+                return CANT_GET_KEY;
             } else {
                 perror("getkey()"); 
-                return -1;
+                return CANT_GET_KEY;
             }
         }
-        return -1;
+        return CANT_GET_KEY;
     #endif
 }
 
@@ -348,13 +348,13 @@ DLL int print(const char *format, ...) {
 	int i;
 	
 	tmp = malloc(size);
-	if (!size) return -3;
+	if (!size) return ALLOCATION_ERROR;
     
     va_start(args, format);
     len = vsnprintf((char*)tmp, size, format, args);
     va_end(args);
     
-    if (len < 0) return -1;
+    if (len < 0) return BAD_VALUE;
     if (len > (int)size - 1) len = size - 1;
     
     x = pos.x;
@@ -414,7 +414,7 @@ DLL object *object_init(object *obj) {
 DLL int object_draw(object *obj) {
 	int i;
 	
-	if (obj->is_visible == 0) return 1; /* Object is invisible, so... */
+	if (obj->is_visible == 0) return BAD_VALUE; /* Object is invisible, so... */
 	
 	for (; i < obj->obj_size.y; i++) {
 		if (obj->obj_pos.y + i >= rows) break; 

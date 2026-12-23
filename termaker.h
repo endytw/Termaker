@@ -19,6 +19,12 @@
 		#define DLL
 	#endif
 	
+	#define GET_CONSOLE_MODE_ERROR -1
+	#define SET_CONSOLE_MODE_ERROR -2
+	#define ALLOCATION_ERROR -3
+	#define CANT_GET_KEY -4
+	#define BAD_VALUE -5
+	
 	#ifdef __cplusplus
 	extern "C" {
 	#endif
@@ -75,7 +81,7 @@
 
     DLL void move(int, int);
     DLL void set_color(int, int);
-    DLL void reload_frame(void);
+    DLL int reload_frame(void);
 	DLL void flush(void);
 	DLL int print(const char *format, ...);
 	DLL int attribute(const char *seq);
