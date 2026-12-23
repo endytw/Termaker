@@ -20,7 +20,7 @@
     static HANDLE hOut;
     static HANDLE hIn;
     static WORD word;
-	static DWORD oldMode, numRead;
+	static DWORD oldMode;
 	
 	static CONSOLE_SCREEN_BUFFER_INFO scr_buffer;
 	static INPUT_RECORD input[128];
@@ -63,37 +63,42 @@ position pos = {0, 0};
 */
 
 DLL int init(void) {
+	size_t scr_size;
     #if defined(_WIN32) || defined(_WIN64)
+		CONSOLE_SCREEN_BUFFER_INFO i;
+		DWORD newMode;
+		COORD start_point = {0, 0};
+		DWORD written;
+	
         hOut = GetStdHandle(STD_OUTPUT_HANDLE);
         hIn  = GetStdHandle(STD_INPUT_HANDLE);
     
-        CONSOLE_SCREEN_BUFFER_INFO i;
         GetConsoleScreenBufferInfo(hOut, &i);
         word = i.wAttributes;
         GetConsoleScreenBufferInfo(hOut, &scr_buffer);
         rows = scr_buffer.srWindow.Bottom - scr_buffer.srWindow.Top + 1;
         cols = scr_buffer.srWindow.Right - scr_buffer.srWindow.Left + 1;
     
-        if (!GetConsoleMode(hIn, &oldMode)) return -1; // Error while Getting console mode
+        if (!GetConsoleMode(hIn, &oldMode)) return -1; /* Error while Getting console mode */
     
-        DWORD newMode = (ENABLE_VIRTUAL_TERMINAL_INPUT | ENABLE_EXTENDED_FLAGS) & ~(ENABLE_ECHO_INPUT | ENABLE_LINE_INPUT | ENABLE_PROCESSED_INPUT);
-        if (!SetConsoleMode(hIn, newMode)) return -2; // Error while Setting console mode
+        newMode = (ENABLE_VIRTUAL_TERMINAL_INPUT | ENABLE_EXTENDED_FLAGS) & ~(ENABLE_ECHO_INPUT | ENABLE_LINE_INPUT | ENABLE_PROCESSED_INPUT);
+        if (!SetConsoleMode(hIn, newMode)) return -2; /* Error while Setting console mode */
 		
-        COORD start_point = {0, 0};
         SetConsoleCursorPosition(hOut, start_point);
-        DWORD written;
         FillConsoleOutputCharacterA(hOut, ' ', rows * cols, start_point, &written);
         FillConsoleOutputAttribute(hOut, word, rows * cols, start_point, &written);
     #else
+		struct termios new_termios;
+	
 		if (!isatty(STDOUT_FILENO)) fprintf(stderr, "WARNING: stdout isn't working in tty now. You will not see your output");
         printw("\033[2J\033[H");
 		
-		if (tcgetattr(STDIN_FILENO, &old_termios) != 0) return -1; // Error while Getting console mode
+		if (tcgetattr(STDIN_FILENO, &old_termios) != 0) return -1; /* Error while Getting console mode */
     
-		struct termios new_termios = old_termios;
+		new_termios = old_termios;
 		new_termios.c_lflag &= ~(ICANON | ECHO);
     
-		if (tcsetattr(STDIN_FILENO, TCSANOW, &new_termios) != 0) return -2; // Error while Setting console mode
+		if (tcsetattr(STDIN_FILENO, TCSANOW, &new_termios) != 0) return -2; /* Error while Setting console mode */
     
 		old_fcntl_flags = fcntl(STDIN_FILENO, F_GETFL, 0);
 		fcntl(STDIN_FILENO, F_SETFL, old_fcntl_flags | O_NONBLOCK);
@@ -103,19 +108,19 @@ DLL int init(void) {
         cols = window.ws_col;
     #endif
 	
-	size_t scr_size = rows*cols;
+	scr_size = rows*cols;
 	
 	map = malloc(scr_size);
 	if (!map) {
 		perror("malloc(map)");
-		return -3; // Error while getting dynamic memory address
+		return -3; /* Error while getting dynamic memory address */
 	}
 	memset(map, ' ', scr_size);
 	
 	attr_map = malloc(scr_size);
 	if (!attr_map) {
 		perror("malloc(attr_map)");
-		return -3; // Error while getting dynamic memory address
+		return -3; /* Error while getting dynamic memory address */
 	}
 	memset(attr_map, ' ', scr_size);
 	
@@ -125,11 +130,12 @@ DLL int init(void) {
 
 DLL int end(void) {
     #if defined(_WIN32) || defined(_WIN64)
+		COORD start_point = {0, 0};
+		DWORD written;
+		
 		SetConsoleTextAttribute(hOut, FOREGROUND_RED | FOREGROUND_GREEN | FOREGROUND_BLUE);
 	
-        COORD start_point = {0, 0};
         SetConsoleCursorPosition(hOut, start_point);
-        DWORD written;
         FillConsoleOutputCharacterA(hOut, ' ', rows * cols, start_point, &written);
         FillConsoleOutputAttribute(hOut, word, rows * cols, start_point, &written);
         
@@ -160,8 +166,12 @@ DLL int end(void) {
 */
 
 DLL void reload_frame(void) {
-	size_t old_cols = cols;
-	size_t old_rows = rows;
+	int old_cols = cols;
+	int old_rows = rows;
+	int scr_size;
+	unsigned char *old_map;
+	unsigned char *old_attr_map;
+	
     #if defined(_WIN32) || defined(_WIN64)
         GetConsoleScreenBufferInfo(hOut, &scr_buffer);
         rows = scr_buffer.srWindow.Bottom - scr_buffer.srWindow.Top + 1;
@@ -173,12 +183,15 @@ DLL void reload_frame(void) {
     #endif
 	
 	if (old_rows != rows || old_cols != cols) {
-		size_t scr_size = rows*cols;
-		unsigned char old_map[scr_size];
-		strcpy(old_map, (char*)map);
+		scr_size = rows*cols;
 		
-		unsigned char old_attr_map[scr_size];
-		strcpy(old_attr_map, (char*)attr_map);
+		old_map = malloc(scr_size);
+		if (!old_map) return;
+		memcpy(old_map, map, scr_size);
+		
+		old_attr_map = malloc(scr_size);
+		if (!old_attr_map) return;
+		memcpy(old_attr_map, attr_map, scr_size);
 		
 		free(map);
 		free(attr_map);
@@ -189,8 +202,10 @@ DLL void reload_frame(void) {
 		attr_map = malloc(scr_size);
 		if (!map) {free(attr_map); attr_map = NULL; return;}
 		
-		strcpy(map, (char*)old_map);
-		strcpy(attr_map, (char*)old_attr_map);
+		memcpy(map, old_map, scr_size);
+		memcpy(attr_map, old_attr_map, scr_size);
+		
+		free(old_map);
 	}
 	return;
 }
@@ -238,6 +253,8 @@ DLL void set_color(int color_number, int bg_color_number) {
     #else
 		char seq1[8];
 		char seq2[8];
+		size_t seq1_len;
+		size_t seq2_len;
         switch (color_number) {
             case 0: strcpy(seq1, "\033[31m"); break;
             case 1: strcpy(seq1, "\033[33m"); break;
@@ -262,8 +279,8 @@ DLL void set_color(int color_number, int bg_color_number) {
             case 8: strcpy(seq2, "\033[47m"); break;
         }
 		
-		size_t seq1_len = strlen(seq1);
-		size_t seq2_len = strlen(seq2);
+		seq1_len = strlen(seq1);
+		seq2_len = strlen(seq2);
 		
 		char seq[seq1_len+seq2_len+1];
 		memcpy(seq, seq1, seq1_len);
@@ -282,10 +299,12 @@ DLL void move(int height, int width) {
 
 DLL int getkey(void) {
     #if defined(_WIN32) || defined(_WIN64)
+		DWORD i;
         DWORD localNumRead = 0;
+		
         if (!ReadConsoleInputW(hIn, input, 128, &localNumRead)) return -1;
-
-        for (DWORD i = 0; i < localNumRead; i++) {
+			
+        for (; i < localNumRead; i++) {
             if (input[i].EventType == KEY_EVENT && input[i].Event.KeyEvent.bKeyDown) {
                 WORD vkey = input[i].Event.KeyEvent.wVirtualKeyCode;
                 WCHAR ch = input[i].Event.KeyEvent.uChar.UnicodeChar;
@@ -321,20 +340,27 @@ DLL int getkey(void) {
 
 DLL int print(const char *format, ...) {
 	size_t size = cols*rows;
-	unsigned char tmp[size];
     va_list args;
+	int len;
+	unsigned char *tmp;
+	int x;
+	int y;
+	int i;
+	
+	tmp = malloc(size);
+	if (!size) return -3;
     
     va_start(args, format);
-    int len = vsnprintf((char*)tmp, size, format, args);
+    len = vsnprintf((char*)tmp, size, format, args);
     va_end(args);
     
     if (len < 0) return -1;
     if (len > (int)size - 1) len = size - 1;
     
-    int x = pos.x;
-    int y = pos.y;
+    x = pos.x;
+    y = pos.y;
     
-    for (int i = 0; i < len; i++) {
+    for (; i < len; i++) {
         if (tmp[i] == '\n') {
             y++;
             x = 0;
@@ -354,7 +380,7 @@ DLL int print(const char *format, ...) {
 
 DLL int attribute(const char *seq);
 
-static void printw(const char *seq) {
+static void __attribute__((used)) printw(const char *seq) {
     #if defined(_WIN32) || defined(_WIN64)
         DWORD written;
         WriteConsoleA(hOut, seq, strlen(seq), &written, NULL);
@@ -375,7 +401,7 @@ static void printw(const char *seq) {
 
 DLL object *object_init(object *obj) {
 	object *objmem = malloc(sizeof(object));
-	if (!objmem) return NULL; // Cannot get a memory for object
+	if (!objmem) return NULL; /* Cannot get a memory for object */
 	
 	objmem->obj_pos = obj->obj_pos;
 	objmem->obj_size = obj->obj_size;
@@ -386,9 +412,11 @@ DLL object *object_init(object *obj) {
 }
 
 DLL int object_draw(object *obj) {
-	if (obj->is_visible == 0) return 1; // Object is invisible, so...
+	int i;
 	
-	for (int i = 0;  i < obj->obj_size.y; i++) {
+	if (obj->is_visible == 0) return 1; /* Object is invisible, so... */
+	
+	for (; i < obj->obj_size.y; i++) {
 		if (obj->obj_pos.y + i >= rows) break; 
         if (obj->sprite[i] == NULL) continue;
 		
@@ -414,7 +442,7 @@ DLL void object_move(object *obj, position obj_pos) {
 	return;
 }
 
-DLL inline void object_teleport(object *obj, position obj_pos) {
+DLL void object_teleport(object *obj, position obj_pos) {
 	object_erase(obj);
 	object_move(obj, obj_pos);
 	object_draw(obj);
@@ -422,17 +450,13 @@ DLL inline void object_teleport(object *obj, position obj_pos) {
 }
 
 DLL void object_erase(object *obj) {
-	size_t x_size = obj->obj_size.x;
-	unsigned char empty[x_size];
-	memset(empty, ' ', x_size);
-	
-	for (int i = 0; i < obj->obj_size.y; i++) {
-		if (obj->obj_pos.y + i >= rows) break; 
-        if (obj->sprite[i] == NULL) continue;
-		
-		move(obj->obj_pos.y + i, obj->obj_pos.x);
-		print("%s", empty);
-	}
+	int x, y;
+    for (y = 0; y < obj->obj_size.y; y++) {
+        for (x = 0; x < obj->obj_size.x; x++) {
+            map[(obj->obj_pos.y + y) * cols + (obj->obj_pos.x + x)] = ' ';
+            attr_map[(obj->obj_pos.y + y) * cols + (obj->obj_pos.x + x)] = 0;
+        }
+    }
 	return;
 }
 

@@ -25,7 +25,7 @@
 	
 	#define MAX_SPRITE_HEIGHT 16
 
-    // COLORS AND OTHER TEXT ATTRIBUTES
+    /* COLORS AND OTHER TEXT ATTRIBUTES */
     #if defined(_WIN32) || defined(_WIN64)
 	typedef enum {
         red = 4,
@@ -81,6 +81,7 @@
 	DLL int attribute(const char *seq);
 	DLL int getkey(void);
 	
+	
 	/*	Abstraction API
 	
 		TO ENABLE ABSTRACTION API, DEFINE "_TERM_ABS_API"
@@ -88,14 +89,14 @@
 	
 	#if defined(_TERM_ABS_API)
 	
-	//	Objects
+	/*	Objects */
 	typedef struct {
-		position obj_pos; // POSITION OF TOP-LEFT CELL
+		position obj_pos; /* POSITION OF TOP-LEFT CELL */
 		position obj_size;
 		
 		unsigned char *sprite[MAX_SPRITE_HEIGHT];
 		
-		// Metadata
+		/* Metadata */
 		signed char is_visible;
 	} object;
 	
