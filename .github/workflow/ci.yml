@@ -1,0 +1,48 @@
+name: CI Build
+run-name: Auto-build
+
+on:
+    push:
+        branches: [ "main", "dev" ]
+    pull_request:
+        branches: [ "main", "dev" ]
+        
+jobs:
+    build:
+        
+        runs-on: ${{ matrix.os }}
+        strategy:
+            matrix:
+                os: [ ubuntu-latest, windows-latest ]
+        
+        steps:
+            - name: Checkout code
+              uses: actions/checkout@v4
+              
+            - name: Install dependencies (Linux)
+              if: runner.os == "Linux"
+              run: |
+                sudo apt-get update
+                sudo apt-get install -y gcc make
+                
+            - name: Build project (Linux)
+              if: runner.os == "Linux"
+              run: |
+                make IS_DLL=0 WINDOWS=0 test-agrsv
+                
+            - name: Install dependencies (Windows, MSYS2)
+              if: runner.os == "Windows"
+              uses: msys2/setup-msys2@v2
+              with:
+                msystem: UCRT64
+                update: true
+                install: >-
+                    mingw-w64-ucrt-x86_64-gcc
+                    mingw-w64-ucrt-x86_64-make
+                    
+            - name: Build project (Windows)
+              if: runner.os == "Windows"
+              shell: msys {0}
+              run: |
+                make IS_DLL=0 WINDOWS=0 test-agrsv
+            

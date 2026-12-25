@@ -25,7 +25,7 @@ IS_DLL	?= 0 # 0 - Static linking (.exe/.out), 1 - dynamic linking (.so/.dll)
 WINDOWS	?= 0 # 0 - Linux/Unix-like, 1 - Windows
 
 CC		:= gcc
-INPUT	:= termaker.c
+INPUT	:= termaker.c main.c
 OUTPUT	:= termaker
 FLAGS	:=
 
@@ -47,7 +47,7 @@ else
 endif
 
 # Defining commands
-.PHONY: all clean run
+.PHONY: all clean run test-agrsv
 
 # Build
 all: $(OUTPUT)
@@ -72,3 +72,58 @@ else
 	./$(OUTPUT)
 endif
 endif
+
+ifeq ($(WINDOWS), 1)
+test-agrsv:
+	gcc termaker.c examples/global_test.c \
+		 -I ./ \
+		 -std=c89 \
+         -pedantic \
+         -Wall \
+         -Wextra \
+         -Werror \
+         -Wshadow \
+         -Wconversion \
+         -Wdouble-promotion \
+         -Wformat=2 \
+         -Winit-self \
+         -Wno-logical-op \
+         -Wmissing-declarations \
+         -Wmissing-include-dirs \
+         -Wredundant-decls \
+         -Wswitch-default \
+         -Wundef \
+		 -O3 \
+         -Wunused \
+         -fno-omit-frame-pointer \
+		 -D_TERM_ABS_API \
+		 -o test
+	./test.exe
+else
+test-agrsv:
+	gcc termaker.c examples/global_test.c \
+		 -I ./ \
+	   	 -std=c89 \
+         -pedantic \
+         -Wall \
+         -Wextra \
+         -Werror \
+         -Wshadow \
+         -Wconversion \
+         -Wdouble-promotion \
+         -Wformat=2 \
+         -Winit-self \
+         -Wno-logical-op \
+         -Wmissing-declarations \
+         -Wmissing-include-dirs \
+         -Wredundant-decls \
+         -Wswitch-default \
+         -Wundef \
+         -Wunused \
+         -fsanitize=address,undefined \
+		 -D_TERM_ABS_API \
+         -fno-omit-frame-pointer \
+		 -o test.out
+	./test.out
+endif
+	
