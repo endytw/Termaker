@@ -24,6 +24,32 @@
 	
 	static CONSOLE_SCREEN_BUFFER_INFO scr_buffer;
 	static INPUT_RECORD input[128];
+	
+	static const WORD foreg_color[10] = {
+		FOREGROUND_RED,											/* Red */
+		FOREGROUND_RED | FOREGROUND_GREEN,						/* Orange (Used yellow because orange is only 256bit color) */
+		FOREGROUND_RED | FOREGROUND_GREEN,						/* Yellow */
+		FOREGROUND_GREEN,										/* Green */
+		FOREGROUND_GREEN | FOREGROUND_BLUE,						/* Cyan */
+		FOREGROUND_BLUE,										/* Blue */
+		FOREGROUND_BLUE | FOREGROUND_RED,						/* Magenta (Purple) */
+		0,														/* Black */
+		FOREGROUND_BLUE | FOREGROUND_GREEN | FOREGROUND_RED,	/* White */
+		FOREGROUND_BLUE | FOREGROUND_GREEN | FOREGROUND_RED,	/* Reset to default (mean white) */
+	};
+	
+	static const WORD backg_color[10] = {
+		BACKGROUND_RED,
+		BACKGROUND_RED | BACKGROUND_GREEN,
+		BACKGROUND_RED | BACKGROUND_GREEN,
+		BACKGROUND_GREEN,
+		BACKGROUND_GREEN | BACKGROUND_BLUE,
+		BACKGROUND_BLUE,
+		BACKGROUND_BLUE | BACKGROUND_RED,
+		0,
+		BACKGROUND_BLUE | BACKGROUND_GREEN | BACKGROUND_RED,
+		0,
+	};
 #else
     #include <unistd.h>
     #include <sys/ioctl.h>
@@ -33,23 +59,54 @@
 
     static struct winsize window;
 	
+	static char* foreg_color[10] = {
+		"\033[31m", /* Red */
+		"\033[33m", /* Orange (Used yellow because orange is only 256bit color) */
+		"\033[33m", /* Yellow */
+		"\033[32m", /* Green */
+		"\033[36m", /* Cyan */
+		"\033[34m", /* Blue */
+		"\033[35m", /* Magenta (Purple) */
+		"\033[30m", /* Black */
+		"\033[37m", /* White */
+		"\033[37m", /* Reset to default (mean white) */
+	};
+	
+	static char* backg_color[10] = {
+		"\033[41m",
+		"\033[43m",
+		"\033[43m",
+		"\033[42m",
+		"\033[46m",
+		"\033[44m",
+		"\033[45m",
+		"\033[40m",
+		"\033[47m",
+		"\033[40m",
+	};
+	
 	static struct termios old_termios;
 	static int old_fcntl_flags;
-#endif
+	
+	static void printw(const char *seq);
 
-static void printw(const char *seq);
+
+#endif
 
 int rows = 0;
 int cols = 0;
 
 unsigned char *map = NULL;
-unsigned char *attr_map = NULL;
+attr *attr_map = NULL;
+static attr current_print_attr;
 
 position pos = {0, 0};
 
+static const attr empty = {0};
+
 /*  Initilization and end of program.
 
-    What initialization doing?
+    What is initialization doing?
 
 		* (ONLY FOR UNIX-LIKE) Checks stdout
         * Clears screen
@@ -57,15 +114,15 @@ position pos = {0, 0};
 		* Saves and sets console mode
 		* Generates screen map
 
-    What end of program doing?
+    What is end of program doing?
 
         * Clears screen
 */
 
 DLL int init(void) {
 	size_t scr_size;
+	
     #if defined(_WIN32) || defined(_WIN64)
-		CONSOLE_SCREEN_BUFFER_INFO i;
 		DWORD newMode;
 		COORD start_point = {0, 0};
 		DWORD written;
@@ -73,9 +130,8 @@ DLL int init(void) {
         hOut = GetStdHandle(STD_OUTPUT_HANDLE);
         hIn  = GetStdHandle(STD_INPUT_HANDLE);
     
-        GetConsoleScreenBufferInfo(hOut, &i);
-        word = i.wAttributes;
         GetConsoleScreenBufferInfo(hOut, &scr_buffer);
+		word = scr_buffer.wAttributes;
         rows = scr_buffer.srWindow.Bottom - scr_buffer.srWindow.Top + 1;
         cols = scr_buffer.srWindow.Right - scr_buffer.srWindow.Left + 1;
     
@@ -85,8 +141,8 @@ DLL int init(void) {
         if (!SetConsoleMode(hIn, newMode)) return SET_CONSOLE_MODE_ERROR; /* Error while Setting console mode */
 		
         SetConsoleCursorPosition(hOut, start_point);
-        FillConsoleOutputCharacterA(hOut, ' ', rows * cols, start_point, &written);
-        FillConsoleOutputAttribute(hOut, word, rows * cols, start_point, &written);
+        FillConsoleOutputCharacterA(hOut, ' ', (DWORD)(rows * cols), start_point, &written);
+        FillConsoleOutputAttribute(hOut, word, (DWORD)(rows * cols), start_point, &written);
     #else
 		struct termios new_termios;
 	
@@ -96,7 +152,7 @@ DLL int init(void) {
 		if (tcgetattr(STDIN_FILENO, &old_termios) != 0) return GET_CONSOLE_MODE_ERROR; /* Error while Getting console mode */
     
 		new_termios = old_termios;
-		new_termios.c_lflag &= ~(ICANON | ECHO);
+		new_termios.c_lflag &= ~(tcflag_t)(ICANON | ECHO);
     
 		if (tcsetattr(STDIN_FILENO, TCSANOW, &new_termios) != 0) return SET_CONSOLE_MODE_ERROR; /* Error while Setting console mode */
     
@@ -106,9 +162,11 @@ DLL int init(void) {
         ioctl(STDOUT_FILENO, TIOCGWINSZ, &window);
         rows = window.ws_row;
         cols = window.ws_col;
+		
+		printw("\033[0m");
     #endif
 	
-	scr_size = rows*cols;
+	scr_size = (size_t)(rows*cols);
 	
 	map = malloc(scr_size);
 	if (!map) {
@@ -117,12 +175,14 @@ DLL int init(void) {
 	}
 	memset(map, ' ', scr_size);
 	
-	attr_map = malloc(scr_size);
+	attr_map = malloc(scr_size * sizeof(attr));
 	if (!attr_map) {
+		free(map);
+		map = NULL;
 		perror("malloc(attr_map)");
 		return ALLOCATION_ERROR; /* Error while getting dynamic memory address */
 	}
-	memset(attr_map, ' ', scr_size);
+	memset(attr_map, 0, scr_size * sizeof(attr));
 	
 	fflush(stdout);
     return 0;
@@ -136,8 +196,8 @@ DLL int end(void) {
 		SetConsoleTextAttribute(hOut, FOREGROUND_RED | FOREGROUND_GREEN | FOREGROUND_BLUE);
 	
         SetConsoleCursorPosition(hOut, start_point);
-        FillConsoleOutputCharacterA(hOut, ' ', rows * cols, start_point, &written);
-        FillConsoleOutputAttribute(hOut, word, rows * cols, start_point, &written);
+        FillConsoleOutputCharacterA(hOut, ' ', (DWORD)(rows * cols), start_point, &written);
+        FillConsoleOutputAttribute(hOut, word, (DWORD)(rows * cols), start_point, &written);
         
         SetConsoleMode(hIn, oldMode);
     #else
@@ -168,9 +228,10 @@ DLL int end(void) {
 DLL int reload_frame(void) {
 	int old_cols = cols;
 	int old_rows = rows;
-	int scr_size;
+	size_t scr_size;
+	size_t old_scr_size;
 	unsigned char *old_map;
-	unsigned char *old_attr_map;
+	attr *old_attr_map;
 	
     #if defined(_WIN32) || defined(_WIN64)
         GetConsoleScreenBufferInfo(hOut, &scr_buffer);
@@ -183,112 +244,127 @@ DLL int reload_frame(void) {
     #endif
 	
 	if (old_rows != rows || old_cols != cols) {
-		scr_size = rows*cols;
+		scr_size = (size_t)(rows*cols);
+		old_scr_size = (size_t)(old_rows*old_cols);
 		
-		old_map = malloc(scr_size);
+		old_map = malloc(old_scr_size);
 		if (!old_map) return ALLOCATION_ERROR;
-		memcpy(old_map, map, scr_size);
+		memcpy(old_map, map, old_scr_size);
 		
-		old_attr_map = malloc(scr_size);
-		if (!old_attr_map) return ALLOCATION_ERROR;
-		memcpy(old_attr_map, attr_map, scr_size);
+		old_attr_map = malloc(old_scr_size*sizeof(attr));
+		if (!old_attr_map) {
+			free(old_map);
+			return ALLOCATION_ERROR;
+		}
+		memcpy(old_attr_map, attr_map, old_scr_size*sizeof(attr));
 		
 		free(map);
 		free(attr_map);
 		
 		map = malloc(scr_size);
-		if (!map) {free(map); map = NULL; return ALLOCATION_ERROR;}
+		if (!map) {
+			free(old_map);
+			free(old_attr_map);
+			return ALLOCATION_ERROR;
+		}
+		memset(map, ' ', scr_size);
 		
-		attr_map = malloc(scr_size);
-		if (!map) {free(attr_map); attr_map = NULL; return ALLOCATION_ERROR;}
+		attr_map = malloc(scr_size*sizeof(attr));
+		if (!attr_map) {
+			free(old_map);
+			free(old_attr_map);
+			free(map);
+			map = NULL;
+			return ALLOCATION_ERROR;
+		}
+		memset(attr_map, 0, scr_size*sizeof(attr));
 		
-		memcpy(map, old_map, scr_size);
-		memcpy(attr_map, old_attr_map, scr_size);
+		if (old_scr_size >= scr_size) {
+			memcpy(map, old_map, scr_size);
+			memcpy(attr_map, old_attr_map, scr_size * sizeof(attr));
+		} else {
+			memcpy(map, old_map, old_scr_size);
+			memcpy(attr_map, old_attr_map, old_scr_size * sizeof(attr));
+		}
 		
 		free(old_map);
+		free(old_attr_map);
 	}
 	return 0;
 }
 
-DLL void flush(void) {
+DLL int flush(void) {
+	size_t scr_size = (size_t)(rows*cols);
 	#if defined(_WIN32) || defined(_WIN64)
-        DWORD written;
-        WriteConsoleA(hOut, map, rows * cols, &written, NULL);
-    #else
-        write(STDOUT_FILENO, map, rows * cols);
-    #endif
-	return;
+		DWORD written;
+		COORD start_point = {0, 0};
+		WORD *attrs;
+		size_t i;
+	#else
+		char *attrs;
+		size_t offset = 0;
+		size_t sent = 0;
+		ssize_t n;
+		int row;
+		size_t j;
+	#endif
+
+	if (scr_size == 0) return BAD_VALUE;
+
+	#if defined(_WIN32) || defined(_WIN64)
+		attrs = malloc(scr_size*sizeof(WORD));
+		if (!attrs) return ALLOCATION_ERROR;
+
+		for (i = 0; i < scr_size; i++) attrs[i] = attr_convert(attr_map[i]);
+
+		SetConsoleCursorPosition(hOut, start_point);
+		WriteConsoleOutputCharacterA(hOut, (char*)map, (DWORD)(rows * cols), start_point, &written);
+		WriteConsoleOutputAttribute(hOut, attrs, (DWORD)(rows * cols), start_point, &written);
+
+		free(attrs);
+	#else
+		attrs = malloc(scr_size * 32 + (size_t)rows * 16);
+		if (!attrs) return ALLOCATION_ERROR;
+
+		for (row = 0; row < rows; row++) {
+			offset += (size_t)sprintf(attrs + offset, "\033[%d;1H", row + 1);
+
+			for (j = 0; j < (size_t)cols; j++) {
+				size_t idx = (size_t)row * (size_t)cols + j;
+				offset += attr_convert(attr_map[idx], attrs + offset);
+				attrs[offset++] = (char)map[idx];
+			}
+		}
+
+		memcpy(attrs + offset, "\033[0m", 4);
+		offset += 4;
+
+		while (sent < offset) {
+			n = write(STDOUT_FILENO, attrs + sent, offset - sent);
+
+			if (n < 0) {
+				if (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK) continue;
+				free(attrs);
+				return BAD_VALUE;
+			}
+			if (n == 0) {
+				free(attrs);
+				return BAD_VALUE;
+			}
+
+			sent += (size_t)n;
+		}
+
+		free(attrs);
+	#endif
+	move(0, 0);
+	return 0;
 }
 
 DLL void set_color(int color_number, int bg_color_number) {
-    #if defined(_WIN32) || defined(_WIN64)
-		WORD attribute;
-		int color;
-		
-        switch (color_number) {
-            case 0: color = 0x04;	break;
-            case 1:	color = 0x06;	break;
-            case 2: color = 0x06;	break;
-            case 3: color = 0x0A;	break;
-            case 4: color = 0x0B;	break;
-            case 5: color = 0x09;	break;
-            case 6: color = 0x0D;	break;
-            case 7: color = 0x00;	break;
-            case 8: color = 0x0F;	break;
-        }
-        
-        switch (bg_color_number) {
-            case 0: attribute = (WORD)((0x04 << 4) | (color & 0x0F));	break;
-            case 1: attribute = (WORD)((0x06 << 4) | (color & 0x0F));	break;
-            case 2: attribute = (WORD)((0x06 << 4) | (color & 0x0F));	break;
-            case 3: attribute = (WORD)((0x0A << 4) | (color & 0x0F));	break;
-            case 4: attribute = (WORD)((0x0B << 4) | (color & 0x0F));	break;
-            case 5: attribute = (WORD)((0x09 << 4) | (color & 0x0F));	break;
-            case 6: attribute = (WORD)((0x0D << 4) | (color & 0x0F));	break;
-            case 7: attribute = (WORD)((0x00 << 4) | (color & 0x0F));	break;
-            case 8: attribute = (WORD)((0x0F << 4) | (color & 0x0F));	break;
-        }
-		
-		SetConsoleTextAttribute(hOut, attribute);
-    #else
-		char seq1[8];
-		char seq2[8];
-		size_t seq1_len;
-		size_t seq2_len;
-        switch (color_number) {
-            case 0: strcpy(seq1, "\033[31m"); break;
-            case 1: strcpy(seq1, "\033[33m"); break;
-            case 2: strcpy(seq1, "\033[33m"); break;
-            case 3: strcpy(seq1, "\033[32m"); break;
-            case 4: strcpy(seq1, "\033[36m"); break;
-            case 5: strcpy(seq1, "\033[34m"); break;
-            case 6: strcpy(seq1, "\033[35m"); break;
-            case 7: strcpy(seq1, "\033[30m"); break;
-            case 8: strcpy(seq1, "\033[37m"); break;
-        }
-		
-        switch (bg_color_number) {
-            case 0: strcpy(seq2, "\033[41m"); break;
-            case 1: strcpy(seq2, "\033[43m"); break;
-            case 2: strcpy(seq2, "\033[43m"); break;
-            case 3: strcpy(seq2, "\033[42m"); break;
-            case 4: strcpy(seq2, "\033[46m"); break;
-            case 5: strcpy(seq2, "\033[44m"); break;
-            case 6: strcpy(seq2, "\033[45m"); break;
-            case 7: strcpy(seq2, "\033[40m"); break;
-            case 8: strcpy(seq2, "\033[47m"); break;
-        }
-		
-		seq1_len = strlen(seq1);
-		seq2_len = strlen(seq2);
-		
-		char seq[seq1_len+seq2_len+1];
-		memcpy(seq, seq1, seq1_len);
-		memcpy(seq + seq1_len, seq2, seq2_len + 1);
-		
-		printw(seq);
-    #endif
-	return;
+    current_print_attr.fg_color = (unsigned int)color_number & 0x0F;
+    current_print_attr.bg_color = (unsigned int)bg_color_number & 0x0F;
+    current_print_attr.is_active = 1;
 }
 
 DLL void move(int height, int width) {
@@ -304,7 +380,7 @@ DLL int getkey(void) {
 		
         if (!ReadConsoleInputW(hIn, input, 128, &localNumRead)) return CANT_GET_KEY;
 			
-        for (; i < localNumRead; i++) {
+        for (i = 0; i < localNumRead; i++) {
             if (input[i].EventType == KEY_EVENT && input[i].Event.KeyEvent.bKeyDown) {
                 WORD vkey = input[i].Event.KeyEvent.wVirtualKeyCode;
                 WCHAR ch = input[i].Event.KeyEvent.uChar.UnicodeChar;
@@ -320,7 +396,7 @@ DLL int getkey(void) {
         return CANT_GET_KEY;
     #else
 		unsigned char buf[4];
-        int numRead = read(STDIN_FILENO, buf, 4);
+        ssize_t numRead = read(STDIN_FILENO, buf, 4);
         
         if (numRead > 0) {
             return buf[0];
@@ -339,28 +415,32 @@ DLL int getkey(void) {
 }
 
 DLL int print(const char *format, ...) {
-	size_t size = cols*rows;
+	size_t size = (size_t)(cols*rows);
     va_list args;
 	int len;
 	unsigned char *tmp;
 	int x;
 	int y;
 	int i;
+	int index = 0;
 	
-	tmp = malloc(size);
-	if (!size) return ALLOCATION_ERROR;
+	tmp = malloc(4096);
+	if (!tmp) return ALLOCATION_ERROR;
     
     va_start(args, format);
-    len = vsnprintf((char*)tmp, size, format, args);
+    len = vsnprintf((char*)tmp, 4096, format, args);
     va_end(args);
     
-    if (len < 0) return BAD_VALUE;
-    if (len > (int)size - 1) len = size - 1;
+    if (len < 0) {
+		free(tmp);
+		return BAD_VALUE;
+	}
+    if (len >= 4096 && size > 0) len = 4096 - 1;
     
     x = pos.x;
     y = pos.y;
     
-    for (; i < len; i++) {
+    for (i = 0; i < len; i++) {
         if (tmp[i] == '\n') {
             y++;
             x = 0;
@@ -368,6 +448,9 @@ DLL int print(const char *format, ...) {
         }
         if (x >= cols) { x = 0; y++; }
         if (y >= rows) break;
+		
+		index = y * cols + x;
+		if (current_print_attr.is_active) attr_map[index] = current_print_attr;
         
         MAP(y, x) = tmp[i];
         x++;
@@ -375,20 +458,127 @@ DLL int print(const char *format, ...) {
     
     pos.x = x;
     pos.y = y;
+	free(tmp);
     return len;
 }
 
-DLL int attribute(const char *seq);
-
-static void __attribute__((used)) printw(const char *seq) {
-    #if defined(_WIN32) || defined(_WIN64)
-        DWORD written;
-        WriteConsoleA(hOut, seq, strlen(seq), &written, NULL);
-    #else
-        write(STDOUT_FILENO, seq, strlen(seq));
-    #endif
+DLL void attribute(attr attributes, position attr_pos) {
+	int x = attr_pos.x;
+	int y = attr_pos.y;
+	
+	attr *cursor = &ATTR_MAP(y, x);
+	memset(cursor, 0, sizeof(attr));
+	cursor->status = 1;
+	cursor->is_visible = attributes.is_visible;
+	cursor->is_underlined = attributes.is_underlined;
+	cursor->is_straightlined = attributes.is_straightlined;
+	cursor->is_bold = attributes.is_bold;
+	cursor->fg_color = attributes.fg_color;
+	cursor->bg_color = attributes.bg_color;
+	
 	return;
 }
+
+DLL void clean(void) {
+    size_t scr_size = (size_t)(rows * cols);
+    
+    #if defined(_WIN32) || defined(_WIN64)
+        COORD start_point = {0, 0};
+        DWORD written;
+        SetConsoleTextAttribute(hOut, FOREGROUND_RED | FOREGROUND_GREEN | FOREGROUND_BLUE);
+        SetConsoleCursorPosition(hOut, start_point);
+        FillConsoleOutputCharacterA(hOut, ' ', (DWORD)(rows * cols), start_point, &written);
+        FillConsoleOutputAttribute(hOut, word, (DWORD)(rows * cols), start_point, &written);
+    #else
+        printw("\033[0m\033[2J\033[H");
+    #endif
+    
+    memset(map, ' ', scr_size);
+    memset(attr_map, 0, scr_size * sizeof(attr));
+    
+    pos.x = 0;
+    pos.y = 0;
+    
+    memset(&current_print_attr, 0, sizeof(attr));
+    
+    return;
+}
+
+/*
+	Convertation functions
+	
+	Converting Termaker's attributes to WindowsAPI Console Text Attributes
+	or ANSI-sequences on Unix-like systems
+*/
+
+#if defined(_WIN32) || defined(_WIN64)
+DLL WORD attr_convert(attr attributes) {
+	WORD convert = 0;
+	int fg;
+	int bg;
+	
+    if (!attributes.is_active) {
+        convert |= foreg_color[8];
+        convert |= backg_color[7];
+        return convert;
+    }
+    
+    fg = (attributes.fg_color >= 0 && attributes.fg_color <= 9) ? attributes.fg_color : 8;
+    bg = (attributes.bg_color >= 0 && attributes.bg_color <= 9) ? attributes.bg_color : 7;
+	
+	convert |= foreg_color[fg];
+	convert |= backg_color[bg];
+
+	if (attributes.is_bold) convert |= FOREGROUND_INTENSITY;
+	if (attributes.is_underlined) convert |= COMMON_LVB_UNDERSCORE;
+	
+	return convert;
+}
+#else
+DLL size_t attr_convert(attr attributes, char *buffer) {
+    size_t len = 0;
+	int bg, fg;
+    
+    len += (size_t)sprintf(buffer + len, "\033[0m");
+    
+    if (!attributes.is_active) {
+        len += (size_t)sprintf(buffer + len, "%s%s", foreg_color[8], backg_color[7]);
+        return len;
+    }
+    
+    fg = (attributes.fg_color >= 0 && attributes.fg_color <= 9) ? attributes.fg_color : 8;
+    bg = (attributes.bg_color >= 0 && attributes.bg_color <= 9) ? attributes.bg_color : 7;
+    
+    if (attributes.is_bold) len += (size_t)sprintf(buffer + len, "\033[1m");
+    if (attributes.is_underlined) len += (size_t)sprintf(buffer + len, "\033[4m");
+    if (attributes.status) len += (size_t)sprintf(buffer + len, "\033[7m");
+    
+    len += (size_t)sprintf(buffer + len, "%s%s", foreg_color[fg], backg_color[bg]);
+    
+    return len;
+}
+#endif
+
+#if !defined(_WIN32) && !defined(_WIN64)
+static void printw(const char *seq) {
+	size_t len = strlen(seq);
+	size_t sent = 0;
+	ssize_t n;
+
+	while (sent < len) {
+		n = write(STDOUT_FILENO, seq + sent, len - sent);
+
+		if (n < 0) {
+			if (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK) continue;
+			return;
+		}
+		if (n == 0) return;
+
+		sent += (size_t)n;
+	}
+	return;
+}
+#endif
 
 /*	Abstraction API
 	
@@ -416,7 +606,7 @@ DLL int object_draw(object *obj) {
 	
 	if (obj->is_visible == 0) return BAD_VALUE; /* Object is invisible, so... */
 	
-	for (; i < obj->obj_size.y; i++) {
+	for (i = 0; i < obj->obj_size.y; i++) {
 		if (obj->obj_pos.y + i >= rows) break; 
         if (obj->sprite[i] == NULL) continue;
 		
@@ -454,7 +644,7 @@ DLL void object_erase(object *obj) {
     for (y = 0; y < obj->obj_size.y; y++) {
         for (x = 0; x < obj->obj_size.x; x++) {
             map[(obj->obj_pos.y + y) * cols + (obj->obj_pos.x + x)] = ' ';
-            attr_map[(obj->obj_pos.y + y) * cols + (obj->obj_pos.x + x)] = 0;
+			attr_map[(obj->obj_pos.y + y) * cols + (obj->obj_pos.x + x)] = empty;
         }
     }
 	return;

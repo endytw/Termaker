@@ -10,6 +10,7 @@
 
 #ifndef TERMAKER_H
     #define TERMAKER_H
+	#include <stddef.h>
 	
 	#ifdef BDLL
 		#define DLL __declspec(dllexport)
@@ -32,21 +33,6 @@
 	#define MAX_SPRITE_HEIGHT 16
 
     /* COLORS AND OTHER TEXT ATTRIBUTES */
-    #if defined(_WIN32) || defined(_WIN64)
-	typedef enum {
-        red = 4,
-        orange = 6,
-        yellow = 14,
-        green = 2,
-        cyan = 3,
-        blue = 1,
-        purple = 5,
-        black = 0,
-        white = 15,
-		reset = 16
-    } color;
-	
-    #else
 	typedef enum {
         red = 0,
         orange = 1, 
@@ -58,8 +44,23 @@
         black = 7,
         white = 8, 
         reset = 9
-    } color;
-    #endif
+    } color_id;
+	
+	/*
+		Attribute structure
+		Total size: 16 bits (but 4 bytes because of int type :( )
+	*/
+	
+	typedef struct {
+		unsigned int status:1;
+		unsigned int is_active:1;
+		unsigned int is_visible:1;
+		unsigned int is_underlined:1;
+		unsigned int is_straightlined:1;
+		unsigned int is_bold:1;
+		unsigned int fg_color:4;
+		unsigned int bg_color:4;
+	} attr; 
 
     typedef struct {
         int x;
@@ -71,10 +72,10 @@
 	
 	extern position pos;
 	extern unsigned char *map;
-	extern unsigned char *attr_map;
+	extern attr *attr_map;
 	
-	#define ATTR_MAP(y, x) map[(y) * cols + (x)]
-	#define MAP(y, x) attr_map[(y) * cols + (x)]
+	#define ATTR_MAP(y, x) attr_map[(y) * cols + (x)]
+	#define MAP(y, x) map[(y) * cols + (x)]
 
     DLL int init(void);
     DLL int end(void);
@@ -82,11 +83,17 @@
     DLL void move(int, int);
     DLL void set_color(int, int);
     DLL int reload_frame(void);
-	DLL void flush(void);
-	DLL int print(const char *format, ...);
-	DLL int attribute(const char *seq);
+	DLL int flush(void);
+	DLL int print(const char *, ...);
+	DLL void attribute(attr, position);
+	DLL void clean(void);
 	DLL int getkey(void);
 	
+	#if defined(_WIN32) || defined(_WIN64)
+	DLL short unsigned int attr_convert(attr);
+	#else
+	DLL size_t attr_convert(attr, char*);
+	#endif
 	
 	/*	Abstraction API
 	
@@ -106,12 +113,12 @@
 		signed char is_visible;
 	} object;
 	
-	DLL object *object_init(object *obj);
-	DLL int object_draw(object *obj);
-	DLL void object_move(object *obj, position obj_pos);
-	DLL void object_teleport(object *obj, position obj_pos);
-	DLL void object_erase(object *obj);
-	DLL void object_free(object *obj);
+	DLL object *object_init(object *);
+	DLL int object_draw(object *);
+	DLL void object_move(object *, position);
+	DLL void object_teleport(object *, position);
+	DLL void object_erase(object *);
+	DLL void object_free(object *);
 	#endif
 	
 	#ifdef __cplusplus

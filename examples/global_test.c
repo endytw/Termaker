@@ -16,7 +16,8 @@ int main(void) {
 		(unsigned char*)"?#?#?",
 		(unsigned char*)"#?#?#",
 		(unsigned char*)"?#?#?",
-		(unsigned char*)"#?#?#"
+		(unsigned char*)"#?#?#",
+		NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
 	};
 	object *test_obj;
 	object test;
@@ -26,7 +27,7 @@ int main(void) {
 		#if defined(_WIN32) || defined(_WIN64)
 		Sleep(3000);
 		#else
-		sleep(3000);
+		sleep(3);
 		#endif
 		return -1;
 	}
@@ -37,7 +38,7 @@ int main(void) {
 	#if defined(_WIN32) || defined(_WIN64)
 	Sleep(3000);
 	#else
-	sleep(3000);
+	sleep(3);
 	#endif
 	clean();
 	
@@ -54,7 +55,7 @@ int main(void) {
 	#if defined(_WIN32) || defined(_WIN64)
 	Sleep(3000);
 	#else
-	sleep(3000);
+	sleep(3);
 	#endif
 	clean();
 	
@@ -65,7 +66,7 @@ int main(void) {
 	#if defined(_WIN32) || defined(_WIN64)
 	Sleep(3000);
 	#else
-	sleep(3000);
+	sleep(3);
 	#endif
 	clean();
 	
@@ -80,8 +81,9 @@ int main(void) {
 	#if defined(_WIN32) || defined(_WIN64)
 	Sleep(3000);
 	#else
-	sleep(3000);
+	sleep(3);
 	#endif
+	clean();
 	set_color(reset, reset);
 	
 	object_draw(test_obj);
@@ -90,7 +92,7 @@ int main(void) {
 	#if defined(_WIN32) || defined(_WIN64)
 	Sleep(3000);
 	#else
-	sleep(3000);
+	sleep(3);
 	#endif
 	clean();
 	
@@ -102,7 +104,7 @@ int main(void) {
 	#if defined(_WIN32) || defined(_WIN64)
 	Sleep(3000);
 	#else
-	sleep(3000);
+	sleep(3);
 	#endif
 	clean();
 	
