@@ -1,4 +1,4 @@
-#include "termaker.h"
+#include "src/termaker.h"
 #include <stdio.h>
 #if defined(_WIN32) || defined(_WIN64)
 	#include <windows.h>

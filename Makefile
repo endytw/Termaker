@@ -25,7 +25,7 @@ IS_DLL	?= 0 # 0 - Static linking (.exe/.out), 1 - dynamic linking (.so/.dll)
 WINDOWS	?= 0 # 0 - Linux/Unix-like, 1 - Windows
 
 CC		:= gcc
-INPUT	:= termaker.c main.c
+INPUT	:= src/termaker.c
 OUTPUT	:= termaker
 FLAGS	:=
 
@@ -75,7 +75,7 @@ endif
 
 ifeq ($(WINDOWS), 1)
 test-agrsv:
-	gcc termaker.c examples/global_test.c \
+	gcc src/termaker.c examples/global_test.c \
 		 -I ./ \
 		 -std=c89 \
          -pedantic \
@@ -101,7 +101,7 @@ test-agrsv:
 	./test.exe
 else
 test-agrsv:
-	gcc termaker.c examples/global_test.c \
+	gcc src/termaker.c examples/global_test.c \
 		 -I ./ \
 	   	 -std=c89 \
          -pedantic \
